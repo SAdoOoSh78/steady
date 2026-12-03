@@ -1,0 +1,21 @@
+{
+  "name": "Steady",
+  "short_name": "Steady",
+  "description": "A private habit tracker with an evening slot, linked rules, urge tools and weekly reviews.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#3d1f4f",
+  "theme_color": "#3d1f4f",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ],
+  "shortcuts": [
+    { "name": "Urge timer", "url": "./#urge" },
+    { "name": "Progress", "url": "./#progress" }
+  ]
+}
