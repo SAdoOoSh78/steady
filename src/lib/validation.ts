@@ -248,3 +248,12 @@ export const authSchema = z.object({
   email: z.email("Enter a valid email address").max(254),
   password: z.string().min(10, "Use at least 10 characters").max(128),
 });
+
+/** Signing in: an existing account may predate the 10-character rule, so only require a password. */
+export const loginSchema = z.object({
+  email: z.email("Enter a valid email address").max(254),
+  password: z.string().min(1, "Enter your password").max(128),
+});
+
+export const emailOnlySchema = z.object({ email: z.email("Enter a valid email address").max(254) });
+export const newPasswordSchema = z.object({ password: z.string().min(10, "Use at least 10 characters").max(128) });

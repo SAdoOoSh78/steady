@@ -5,7 +5,7 @@ import { useState, useTransition } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { authSchema } from "@/lib/validation";
+import { authSchema, loginSchema } from "@/lib/validation";
 import { signIn, signUp } from "@/app/actions/auth";
 import { Button } from "@/components/ui/button";
 import { Field, TextInput } from "@/components/form-controls";
@@ -16,7 +16,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
   const [pending, start] = useTransition();
-  const { register, handleSubmit, formState } = useForm<Values>({ resolver: zodResolver(authSchema), defaultValues: { email: "", password: "" } });
+  const { register, handleSubmit, formState } = useForm<Values>({ resolver: zodResolver(mode === "login" ? loginSchema : authSchema), defaultValues: { email: "", password: "" } });
 
   const onSubmit = (v: Values) =>
     start(async () => {
@@ -46,6 +46,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
       <Field label="Password" htmlFor="password" error={formState.errors.password?.message} hint={mode === "signup" ? "At least 10 characters. A password manager is a good idea." : undefined}>
         <TextInput id="password" type="password" autoComplete={mode === "login" ? "current-password" : "new-password"} {...register("password")} aria-invalid={!!formState.errors.password} />
       </Field>
+      {mode === "login" && <p className="-mt-2 text-right text-sm"><Link href="/forgot" className="text-primary hover:underline">Forgot your password?</Link></p>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       <Button type="submit" className="w-full" disabled={pending}>{pending ? "Please wait…" : mode === "login" ? "Sign in" : "Create account"}</Button>
       <p className="text-center text-sm text-muted-foreground">
