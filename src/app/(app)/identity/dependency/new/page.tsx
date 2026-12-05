@@ -1,11 +1,11 @@
-import type { Metadata } from "next";
+"use client";
+
+import { ClientPage } from "@/components/client-page";
 import { getContext } from "@/lib/data";
 import { PageHeader } from "@/components/page";
 import { QuestionnaireForm } from "@/components/questionnaire-form";
 
-export const metadata: Metadata = { title: "Dependency and reliance assessment" };
-
-export default async function Page() {
+async function load() {
   const { today } = await getContext();
   return (
     <>
@@ -13,4 +13,8 @@ export default async function Page() {
       <QuestionnaireForm kind="dependency" today={today} />
     </>
   );
+}
+
+export default function Page() {
+  return <ClientPage load={load} title={"Dependency and reliance assessment"} />;
 }

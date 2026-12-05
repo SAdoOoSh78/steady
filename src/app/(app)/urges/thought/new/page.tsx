@@ -1,12 +1,12 @@
-import type { Metadata } from "next";
+"use client";
+
+import { ClientPage } from "@/components/client-page";
 import { getContext } from "@/lib/data";
 import { utcToLocalDateTime } from "@/lib/dates";
 import { PageHeader } from "@/components/page";
 import { ThoughtForm } from "../../forms";
 
-export const metadata: Metadata = { title: "Log thought" };
-
-export default async function NewThoughtPage() {
+async function load() {
   const { tz } = await getContext();
   return (
     <>
@@ -17,4 +17,8 @@ export default async function NewThoughtPage() {
       }} />
     </>
   );
+}
+
+export default function Page() {
+  return <ClientPage load={load} title={"Log thought"} />;
 }

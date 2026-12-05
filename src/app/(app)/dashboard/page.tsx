@@ -1,4 +1,6 @@
-import type { Metadata } from "next";
+"use client";
+
+import { ClientPage, type PageArgs } from "@/components/client-page";
 import Link from "next/link";
 import { CalendarCheck, CircleCheck, Plus, Zap } from "lucide-react";
 import {
@@ -15,9 +17,7 @@ import { SERIES } from "@/lib/domain";
 import { TimeChart } from "@/components/charts";
 import { EmptyState, fmt, HowCalculated, LinkButton, PageHeader, RangeTabs, Section, StatCard, StatGrid } from "@/components/page";
 
-export const metadata: Metadata = { title: "Dashboard" };
-
-export default async function DashboardPage({ searchParams }: PageProps<"/dashboard">) {
+async function load({ searchParams }: PageArgs) {
   const { tz, today } = await getContext();
   const range = parseRange((await searchParams).range);
   const [sessions, checkins, urges, emotional, identity, dependency, functional, severity, earliest] = await Promise.all([
@@ -170,4 +170,8 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
       </div>
     </div>
   );
+}
+
+export default function Page() {
+  return <ClientPage load={load} title={"Dashboard"} />;
 }

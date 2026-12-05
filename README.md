@@ -8,15 +8,26 @@ It is a personal self-monitoring tool. It does not diagnose anything. All scorin
 
 | Layer | Tools |
 |---|---|
-| App | Next.js 16 (App Router, server actions, route handlers), React 19, TypeScript |
+| App | Next.js 16 static export (App Router, client-side data loading), React 19, TypeScript |
+| Hosting | GitHub Pages, deployed by GitHub Actions on every push to `main` |
 | UI | Tailwind CSS 4 and shadcn/ui (Base UI) |
 | Charts | Recharts |
-| Forms and validation | React Hook Form and Zod (validated in the browser and again on the server) |
+| Forms and validation | React Hook Form and Zod; the database also enforces its own constraints |
 | Dates | date-fns and @date-fns/tz (everything is computed in your configured timezone) |
 | Data and auth | Supabase: Postgres, Auth, Row Level Security on every table |
-| Exports | pdf-lib (server-side PDF), plus CSV and JSON |
-| Optional AI analysis | `@anthropic-ai/sdk`, model `claude-opus-5-5`, only with explicit consent |
+| Exports | pdf-lib, CSV and JSON, all generated in the browser |
+| Optional AI analysis | Supabase Edge Function `steady-ai` calling Claude (`claude-opus-5-5`), only with explicit consent |
 | Tests | Vitest for the analytics engine |
+
+## How it works without a server
+
+GitHub Pages only serves static files, so:
+
+- Every page is plain HTML/JS. After sign-in, the browser loads data directly from Supabase with your own session. Row Level Security guarantees each account only reads and writes its own rows.
+- Saving goes straight from the browser to Supabase (the former server actions are now plain functions in `src/app/actions`).
+- Record pages use `?id=` (`/sessions/view/?id=…`) instead of dynamic route segments, so they can be exported statically.
+- The sign-in check runs in the browser (`src/app/(app)/layout.tsx`); nothing private renders before it passes.
+- AI analysis needs a secret key, so it runs in a Supabase Edge Function (`supabase/functions/steady-ai`). The browser sends only aggregated statistics; the function re-checks your consent, streams the answer and stores it.
 
 ## Setup
 
@@ -26,35 +37,43 @@ It is a personal self-monitoring tool. It does not diagnose anything. All scorin
    npm install
    ```
 
-2. **Create the database.** In the Supabase dashboard, open **SQL Editor**, paste [supabase/migrations/20261205000100_init.sql](supabase/migrations/20261205000100_init.sql) and run it. Or run `supabase db push` if the project is linked.
+2. **Create the database.** In the Supabase dashboard, open SQL Editor, paste `supabase/migrations/20261205000100_init.sql` and run it (or `supabase db push` if the project is linked). All tables are prefixed `st_` so they can share a Supabase project with other apps.
 
-   All tables are prefixed `st_` so they can share a Supabase project with other apps.
+3. **Set environment variables.** Copy `.env.example` to `.env.local` and fill in `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (Supabase: Settings > API). The publishable key is public; Row Level Security protects the data.
 
-3. **Set environment variables.** Copy `.env.example` to `.env.local` and fill in:
-   - `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (Supabase: Settings > API). The publishable key is public; Row Level Security protects the data.
-   - `ANTHROPIC_API_KEY` (optional, server-side only). This enables AI analysis after you consent in Settings.
+4. **Configure Supabase Auth.** Under Authentication > URL Configuration, set the Site URL to `https://sadooosh78.github.io/steady/` and add `https://sadooosh78.github.io/steady/auth/callback/` and `http://localhost:3000/auth/callback/` to the redirect URLs. After creating your own account you can turn off new sign-ups (Authentication > Providers > Email).
 
-4. **Configure Supabase Auth.** Under **Authentication > URL Configuration**, set the **Site URL** to your deployed URL and add `https://YOUR-SITE/auth/callback` to the redirect URLs. After creating your own account you can turn off new sign-ups (**Authentication > Providers > Email**).
+5. **Optional: AI analysis.** Deploy the function and add its secret:
 
-5. **Run it.**
+   ```bash
+   supabase functions deploy steady-ai
+   supabase secrets set ANTHROPIC_API_KEY=...
+   ```
+
+   Or in the dashboard: Edge Functions > Secrets > add `ANTHROPIC_API_KEY`.
+
+6. **Run it.**
 
    ```bash
    npm run dev     # http://localhost:3000
    npm test        # analytics unit tests
-   npm run build   # production build
+   npm run build   # static export into out/
    ```
 
-## Deploy (Netlify)
+## Deploy (GitHub Pages)
 
-`netlify.toml` builds with `npm run build`. Netlify runs Next.js natively, including server actions, route handlers and the proxy.
+`.github/workflows/pages.yml` tests, builds and publishes the site on every push to `main`.
 
-Add the same environment variables in **Site configuration > Environment variables**.
+1. In the repository, open Settings > Pages and set Source to **GitHub Actions** (once).
+2. Push to `main`. The site appears at `https://sadooosh78.github.io/steady/`.
+
+The workflow uses the Supabase URL and publishable key written in it. To point at another project, add repository variables `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (Settings > Secrets and variables > Actions > Variables).
 
 ## Privacy and security
 
 - Every user-owned table has Row Level Security (`auth.uid() = user_id`). The `anon` role has no table access.
-- Pages render per request. Responses send `Cache-Control: private, no-store`, `X-Frame-Options: DENY`, HSTS, `noindex` and `no-referrer`.
-- All input is validated with Zod on the server. Text is stripped of control characters. CSV exports neutralise spreadsheet formulas.
+- The site is static. Pages contain no personal data: everything is loaded after sign-in, straight from Supabase, and every page sets `noindex` and `no-referrer`.
+- All input is validated with Zod before saving, and the database enforces its own limits and checks. Text is stripped of control characters. CSV exports neutralise spreadsheet formulas.
 - There are no analytics, ads, public profiles or sharing. Fonts are self-hosted at build time.
 - No media, URLs or explicit content are stored. Only behavioural metadata and optional non-explicit notes.
 - **Data controls:** full export (JSON, sessions CSV, check-ins CSV), configurable retention (records older than *N* days are deleted), and **Delete all my data**.
@@ -63,14 +82,17 @@ Add the same environment variables in **Site configuration > Environment variabl
 ## Project layout
 
 ```
-src/app/(auth)        sign-in / sign-up
-src/app/(app)         the 11 sections: dashboard, sessions, checkin, urges,
-                      attachment, identity, impact, assessment, progress, reports, settings
-src/app/actions       server actions (all mutations; re-validate and run under RLS)
-src/app/api           report CSV/PDF and full data export
-src/lib/analytics     pure, tested calculation engine (see docs/FORMULAS.md)
-src/lib/data.ts       server-side data access
-src/lib/validation.ts Zod schemas shared by client and server
-src/proxy.ts          session refresh and auth redirects
-supabase/migrations   database schema, RLS policies, data-management functions
+src/app/(auth)          sign-in / sign-up
+src/app/(app)           the 11 sections: dashboard, sessions, checkin, urges,
+                        attachment, identity, impact, assessment, progress, reports, settings
+src/app/actions         saving and deleting (run in the browser under RLS)
+src/app/auth/callback   email confirmation links
+src/components/client-page.tsx   loads each page's data in the browser
+src/lib/analytics       pure, tested calculation engine (see docs/FORMULAS.md)
+src/lib/data.ts         data access (Supabase, as the signed-in user)
+src/lib/downloads.ts    JSON / CSV / PDF exports built in the browser
+src/lib/validation.ts   Zod schemas
+supabase/migrations     database schema, RLS policies, data-management functions
+supabase/functions      steady-ai Edge Function (AI analysis)
+.github/workflows       GitHub Pages deployment
 ```

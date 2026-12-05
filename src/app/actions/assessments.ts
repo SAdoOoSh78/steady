@@ -1,9 +1,7 @@
-"use server";
-
 // Questionnaire assessments, control snapshots and the self-assessment engine.
 // Scores are always computed on the server from the submitted answers.
 
-import { revalidatePath } from "next/cache";
+import { refreshData } from "@/lib/refresh";
 import { z } from "zod";
 import {
   getCheckins, getContext, getDependency, getEmotional, getFunctional, getGoals, getIdentity, getSessions, getSeverity,
@@ -16,7 +14,7 @@ import { computeControl } from "@/lib/analytics/control";
 import { computeSeverity } from "@/lib/analytics/severity";
 
 function refresh() {
-  revalidatePath("/", "layout");
+  refreshData();
 }
 
 type QInput = z.infer<typeof questionnaireSchema>;

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { asset } from "@/lib/nav";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import {
@@ -59,7 +60,7 @@ function Brand() {
   return (
     <Link href="/dashboard" className="flex items-center gap-2 px-3 font-semibold tracking-tight">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/icon.svg" alt="" className="size-6 rounded-md" />
+      <img src={asset("/icon.svg")} alt="" className="size-6 rounded-md" />
       Steady
     </Link>
   );

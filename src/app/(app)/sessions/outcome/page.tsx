@@ -1,5 +1,7 @@
-import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+"use client";
+
+import { ClientPage, type PageArgs } from "@/components/client-page";
+import { notFound } from "@/lib/nav";
 import { z } from "zod";
 import { getSession } from "@/lib/data";
 import { formatDate, formatMinutes, shortTime } from "@/lib/dates";
@@ -7,9 +9,7 @@ import { SESSION_TYPE_LABEL } from "@/lib/domain";
 import { PageHeader } from "@/components/page";
 import { OutcomeForm } from "./outcome-form";
 
-export const metadata: Metadata = { title: "Post-session questionnaire" };
-
-export default async function OutcomePage({ params }: PageProps<"/sessions/[id]/outcome">) {
+async function load({ params }: PageArgs) {
   const { id } = await params;
   if (!z.uuid().safeParse(id).success) notFound();
   const s = await getSession(id);
@@ -35,4 +35,8 @@ export default async function OutcomePage({ params }: PageProps<"/sessions/[id]/
       />
     </>
   );
+}
+
+export default function Page() {
+  return <ClientPage load={load} title={"Post-session questionnaire"} />;
 }

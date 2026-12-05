@@ -1,9 +1,7 @@
-"use server";
-
 // Sessions, outcomes, daily check-ins, urge events and intrusive thoughts.
 // Every action re-validates its input and runs as the signed-in user (RLS applies).
 
-import { revalidatePath } from "next/cache";
+import { refreshData } from "@/lib/refresh";
 import { z } from "zod";
 import { getContext, getUser } from "@/lib/data";
 import { localDateTimeToUtc } from "@/lib/dates";
@@ -16,7 +14,7 @@ import {
 const uuid = z.uuid();
 
 function refresh() {
-  revalidatePath("/", "layout");
+  refreshData();
 }
 
 // ---------------------------------------------------------------------------

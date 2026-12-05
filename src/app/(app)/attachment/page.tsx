@@ -1,4 +1,6 @@
-import type { Metadata } from "next";
+"use client";
+
+import { ClientPage } from "@/components/client-page";
 import { Plus } from "lucide-react";
 import { getEmotional } from "@/lib/data";
 import { formatDate } from "@/lib/dates";
@@ -9,9 +11,7 @@ import { Meter, TimeChart } from "@/components/charts";
 import { AssessmentHistory } from "@/components/assessment-history";
 import { Change, EmptyState, HowCalculated, LinkButton, NOT_CLINICAL, Notice, PageHeader, Section } from "@/components/page";
 
-export const metadata: Metadata = { title: "Emotional attachment" };
-
-export default async function AttachmentPage() {
+async function load() {
   const rows = await getEmotional();
   const [latest, prev] = rows;
   const series = assessmentSeries(rows, {
@@ -64,4 +64,8 @@ export default async function AttachmentPage() {
       </Section>
     </div>
   );
+}
+
+export default function Page() {
+  return <ClientPage load={load} title={"Emotional attachment"} />;
 }

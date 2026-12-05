@@ -1,11 +1,11 @@
-import type { Metadata } from "next";
+"use client";
+
+import { ClientPage } from "@/components/client-page";
 import { getContext } from "@/lib/data";
 import { PageHeader } from "@/components/page";
 import { QuestionnaireForm } from "@/components/questionnaire-form";
 
-export const metadata: Metadata = { title: "Identity attachment assessment" };
-
-export default async function Page() {
+async function load() {
   const { today } = await getContext();
   return (
     <>
@@ -13,4 +13,8 @@ export default async function Page() {
       <QuestionnaireForm kind="identity" today={today} />
     </>
   );
+}
+
+export default function Page() {
+  return <ClientPage load={load} title={"Identity attachment assessment"} />;
 }

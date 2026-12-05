@@ -1,4 +1,6 @@
-import type { Metadata } from "next";
+"use client";
+
+import { ClientPage, type PageArgs } from "@/components/client-page";
 import Link from "next/link";
 import { BarChart3, Pencil, Plus } from "lucide-react";
 import { getContext, getEarliestDate, getSessions } from "@/lib/data";
@@ -7,8 +9,6 @@ import { MOTIVATION_LABEL, SESSION_TYPE_COLOR, SESSION_TYPE_LABEL } from "@/lib/
 import type { Session } from "@/lib/types";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState, LinkButton, PageHeader, RangeTabs } from "@/components/page";
-
-export const metadata: Metadata = { title: "Sessions" };
 
 /** 24-hour strip; sessions that cross midnight wrap to the start of the strip. */
 function DayStrip({ sessions }: { sessions: Session[] }) {
@@ -26,7 +26,7 @@ function DayStrip({ sessions }: { sessions: Session[] }) {
   );
 }
 
-export default async function SessionsPage({ searchParams }: PageProps<"/sessions">) {
+async function load({ searchParams }: PageArgs) {
   const { today, tz } = await getContext();
   const range = parseRange((await searchParams).range, "30d");
   const earliest = await getEarliestDate();
@@ -94,8 +94,8 @@ export default async function SessionsPage({ searchParams }: PageProps<"/session
                         )}
                         {s.motivations.length > 0 && <span className="hidden text-xs text-muted-foreground md:inline">{s.motivations.map((m) => MOTIVATION_LABEL[m]).join(", ")}</span>}
                         <span className="ml-auto flex items-center gap-2">
-                          {!s.outcome && <Link href={`/sessions/${s.id}/outcome`} className="text-xs text-primary hover:underline">Questionnaire</Link>}
-                          <Link href={`/sessions/${s.id}`} className="rounded-md p-1.5 text-muted-foreground hover:bg-muted" aria-label="Edit session"><Pencil className="size-4" /></Link>
+                          {!s.outcome && <Link href={`/sessions/outcome?id=${s.id}`} className="text-xs text-primary hover:underline">Questionnaire</Link>}
+                          <Link href={`/sessions/view?id=${s.id}`} className="rounded-md p-1.5 text-muted-foreground hover:bg-muted" aria-label="Edit session"><Pencil className="size-4" /></Link>
                         </span>
                       </li>
                     );
@@ -108,4 +108,8 @@ export default async function SessionsPage({ searchParams }: PageProps<"/session
       )}
     </div>
   );
+}
+
+export default function Page() {
+  return <ClientPage load={load} title={"Sessions"} />;
 }

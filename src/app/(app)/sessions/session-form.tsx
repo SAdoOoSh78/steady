@@ -35,7 +35,7 @@ export function SessionForm({ id, initial, timezoneNote }: { id: string | null; 
       const res = await saveSession(id, v);
       if (!res.ok) return void toast.error(res.error);
       toast.success(id ? "Session updated" : "Session saved");
-      router.push(id ? `/sessions` : `/sessions/${res.data.id}/outcome`);
+      router.push(id ? `/sessions` : `/sessions/outcome?id=${res.data.id}`);
     });
 
   const setType = (t: SessionInput["session_type"]) => {

@@ -1,5 +1,7 @@
-import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+"use client";
+
+import { ClientPage, type PageArgs } from "@/components/client-page";
+import { notFound } from "@/lib/nav";
 import { z } from "zod";
 import { getContext, getUser } from "@/lib/data";
 import { utcToLocalDateTime } from "@/lib/dates";
@@ -9,9 +11,7 @@ import { DeleteButton } from "@/components/delete-button";
 import { PageHeader } from "@/components/page";
 import { ThoughtForm } from "../../forms";
 
-export const metadata: Metadata = { title: "Edit thought" };
-
-export default async function EditThoughtPage({ params }: PageProps<"/urges/thought/[id]">) {
+async function load({ params }: PageArgs) {
   const { id } = await params;
   if (!z.uuid().safeParse(id).success) notFound();
   const [{ tz }, { supabase }] = await Promise.all([getContext(), getUser()]);
@@ -27,4 +27,8 @@ export default async function EditThoughtPage({ params }: PageProps<"/urges/thou
       }} />
     </>
   );
+}
+
+export default function Page() {
+  return <ClientPage load={load} title={"Edit thought"} />;
 }

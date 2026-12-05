@@ -1,13 +1,13 @@
-import type { Metadata } from "next";
+"use client";
+
+import { ClientPage } from "@/components/client-page";
 import { getBaseline } from "@/lib/data";
 import { Notice, PageHeader, Section } from "@/components/page";
 import { BaselineEditor } from "./baseline-client";
 
-export const metadata: Metadata = { title: "Historical baseline" };
-
 const TITLES = { measurement: "Reported measurements", observation: "Historical observations", attempt: "Previous attempts at control" } as const;
 
-export default async function BaselinePage() {
+async function load() {
   const items = await getBaseline();
   return (
     <div className="space-y-6">
@@ -23,4 +23,8 @@ export default async function BaselinePage() {
       <Section title="Add an item"><BaselineEditor /></Section>
     </div>
   );
+}
+
+export default function Page() {
+  return <ClientPage load={load} title={"Historical baseline"} />;
 }

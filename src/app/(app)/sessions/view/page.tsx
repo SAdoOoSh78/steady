@@ -1,5 +1,7 @@
-import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+"use client";
+
+import { ClientPage, type PageArgs } from "@/components/client-page";
+import { notFound } from "@/lib/nav";
 import { z } from "zod";
 import { getContext, getSession } from "@/lib/data";
 import { deleteSession } from "@/app/actions/records";
@@ -7,9 +9,7 @@ import { LinkButton, PageHeader } from "@/components/page";
 import { DeleteButton } from "@/components/delete-button";
 import { SessionForm } from "../session-form";
 
-export const metadata: Metadata = { title: "Edit session" };
-
-export default async function EditSessionPage({ params }: PageProps<"/sessions/[id]">) {
+async function load({ params }: PageArgs) {
   const { id } = await params;
   if (!z.uuid().safeParse(id).success) notFound();
   const [{ tz }, s] = await Promise.all([getContext(), getSession(id)]);
@@ -20,7 +20,7 @@ export default async function EditSessionPage({ params }: PageProps<"/sessions/[
         title="Edit session"
         actions={
           <>
-            <LinkButton href={`/sessions/${id}/outcome`} variant="outline" size="sm">{s.outcome ? "Edit questionnaire" : "Complete questionnaire"}</LinkButton>
+            <LinkButton href={`/sessions/outcome?id=${id}`} variant="outline" size="sm">{s.outcome ? "Edit questionnaire" : "Complete questionnaire"}</LinkButton>
             <DeleteButton action={deleteSession.bind(null, id)} redirectTo="/sessions" what="this session" />
           </>
         }
@@ -39,4 +39,8 @@ export default async function EditSessionPage({ params }: PageProps<"/sessions/[
       />
     </>
   );
+}
+
+export default function Page() {
+  return <ClientPage load={load} title={"Edit session"} />;
 }

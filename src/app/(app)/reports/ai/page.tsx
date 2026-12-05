@@ -1,15 +1,14 @@
-import type { Metadata } from "next";
+"use client";
+
+import { ClientPage } from "@/components/client-page";
 import { getAiAnalyses, getAllData, getContext } from "@/lib/data";
 import { addDays, formatTimestamp } from "@/lib/dates";
 import { buildAiSummary } from "@/lib/ai-summary";
 import { LinkButton, Notice, PageHeader, Section } from "@/components/page";
 import { AiForm } from "./ai-client";
 
-export const metadata: Metadata = { title: "AI analysis" };
-
-export default async function AiPage() {
+async function load() {
   const { settings, today, tz } = await getContext();
-  const configured = Boolean(process.env.ANTHROPIC_API_KEY);
   const [history, data] = await Promise.all([getAiAnalyses(), settings.aiConsent ? getAllData() : Promise.resolve(null)]);
   const preview = data ? buildAiSummary(data, addDays(today, -89), today, tz) : null;
 
@@ -25,10 +24,6 @@ export default async function AiPage() {
         <Section title="AI analysis is off">
           <p className="mb-3 text-sm text-muted-foreground">Nothing has been sent. You can turn it on, and off again, in Settings → Privacy.</p>
           <LinkButton href="/settings#privacy">Open privacy settings</LinkButton>
-        </Section>
-      ) : !configured ? (
-        <Section title="Not configured">
-          <p className="text-sm text-muted-foreground">The server has no ANTHROPIC_API_KEY set, so analysis is unavailable. Add it as an environment variable on the host to enable this feature.</p>
         </Section>
       ) : (
         <Section title="Ask a question"><AiForm /></Section>
@@ -57,4 +52,8 @@ export default async function AiPage() {
       )}
     </div>
   );
+}
+
+export default function Page() {
+  return <ClientPage load={load} title={"AI analysis"} />;
 }

@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { runAiAnalysis } from "@/app/actions/ai";
@@ -19,7 +18,6 @@ const PRESETS = [
 ];
 
 export function AiForm() {
-  const router = useRouter();
   const [question, setQuestion] = useState(PRESETS[0]);
   const [range, setRange] = useState<"30d" | "90d" | "6m" | "12m" | "all">("90d");
   const [answer, setAnswer] = useState<string | null>(null);
@@ -39,10 +37,9 @@ export function AiForm() {
       </Field>
       <Button disabled={pending || question.trim().length < 3} onClick={() => start(async () => {
         setAnswer(null);
-        const res = await runAiAnalysis({ question, range });
+        const res = await runAiAnalysis({ question, range }, setAnswer);
         if (!res.ok) return void toast.error(res.error);
         setAnswer(res.data.response);
-        router.refresh();
       })}>{pending ? "Analysing… (this can take a minute)" : "Analyse"}</Button>
       {answer && <div className="whitespace-pre-wrap rounded-xl border bg-card p-4 text-sm leading-relaxed">{answer}</div>}
     </div>

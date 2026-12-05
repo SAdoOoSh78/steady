@@ -1,4 +1,6 @@
-import type { Metadata } from "next";
+"use client";
+
+import { ClientPage } from "@/components/client-page";
 import {
   getCheckins, getContext, getControlAssessments, getDependency, getEmotional, getFunctional, getGoals, getIdentity, getSessions, getSeverity,
 } from "@/lib/data";
@@ -12,9 +14,7 @@ import { Meter, RadarDims } from "@/components/charts";
 import { Change, EmptyState, fmt, HowCalculated, NOT_CLINICAL, Notice, PageHeader, Section } from "@/components/page";
 import { ControlSnapshotForm, RunAssessmentButton } from "./client";
 
-export const metadata: Metadata = { title: "Self-assessment" };
-
-export default async function AssessmentPage() {
+async function load() {
   const { settings, today } = await getContext();
   const from = addDays(today, -Math.max(settings.assessmentWindowDays, 90));
   const [sessions, checkins, emotional, identity, dependency, functional, goals, history, controls] = await Promise.all([
@@ -211,4 +211,8 @@ export default async function AssessmentPage() {
       </Section>
     </div>
   );
+}
+
+export default function Page() {
+  return <ClientPage load={load} title={"Self-assessment"} />;
 }

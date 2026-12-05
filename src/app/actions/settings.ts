@@ -1,9 +1,7 @@
-"use server";
-
 // Profile, settings, onboarding, goals, reminders, baseline and data management.
 
-import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { refreshData } from "@/lib/refresh";
+import { goTo } from "@/lib/nav";
 import { z } from "zod";
 import { getContext, getUser } from "@/lib/data";
 import { DEFAULT_BASELINE } from "@/lib/baseline";
@@ -16,7 +14,7 @@ import {
 const uuid = z.uuid();
 
 function refresh() {
-  revalidatePath("/", "layout");
+  refreshData();
 }
 
 export async function completeOnboarding(input: { timezone: string }): Promise<ActionResult<undefined>> {
@@ -36,7 +34,7 @@ export async function completeOnboarding(input: { timezone: string }): Promise<A
   } catch (e) {
     return fail(e);
   }
-  redirect("/dashboard");
+  return goTo("/dashboard");
 }
 
 export async function saveSettings(input: SettingsInput): Promise<ActionResult<undefined>> {
@@ -168,5 +166,5 @@ export async function deleteAllMyData(confirmation: string): Promise<ActionResul
   } catch (e) {
     return fail(e);
   }
-  redirect("/login");
+  return goTo("/login");
 }

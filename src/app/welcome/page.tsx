@@ -1,12 +1,12 @@
-import type { Metadata } from "next";
-import { redirect } from "next/navigation";
+"use client";
+
+import { ClientPage } from "@/components/client-page";
+import { redirect } from "@/lib/nav";
 import { getContext } from "@/lib/data";
 import { DEFAULT_BASELINE } from "@/lib/baseline";
 import { WelcomeForm } from "./welcome-form";
 
-export const metadata: Metadata = { title: "Welcome" };
-
-export default async function WelcomePage() {
+async function load() {
   const { profile } = await getContext();
   if (profile.onboarded_at) redirect("/dashboard");
   const measurements = DEFAULT_BASELINE.filter((b) => b.category === "measurement");
@@ -60,4 +60,8 @@ export default async function WelcomePage() {
       <WelcomeForm />
     </div>
   );
+}
+
+export default function Page() {
+  return <ClientPage load={load} title={"Welcome"} />;
 }

@@ -1,9 +1,9 @@
-import type { Metadata } from "next";
+"use client";
+
+import { ClientPage, type PageArgs } from "@/components/client-page";
 import { AuthForm } from "../auth-form";
 
-export const metadata: Metadata = { title: "Sign in" };
-
-export default async function LoginPage({ searchParams }: PageProps<"/login">) {
+async function load({ searchParams }: PageArgs) {
   const { error } = await searchParams;
   return (
     <>
@@ -11,4 +11,8 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
       <AuthForm mode="login" />
     </>
   );
+}
+
+export default function Page() {
+  return <ClientPage load={load} title={"Sign in"} />;
 }

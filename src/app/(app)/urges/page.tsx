@@ -1,4 +1,6 @@
-import type { Metadata } from "next";
+"use client";
+
+import { ClientPage, type PageArgs } from "@/components/client-page";
 import Link from "next/link";
 import { Pencil, Plus } from "lucide-react";
 import { getCheckins, getContext, getEarliestDate, getSessions, getThoughts, getUrges } from "@/lib/data";
@@ -10,9 +12,7 @@ import { cn } from "@/lib/utils";
 import { TimeChart } from "@/components/charts";
 import { EmptyState, fmt, LinkButton, PageHeader, RangeTabs, Section, StatCard, StatGrid } from "@/components/page";
 
-export const metadata: Metadata = { title: "Urges & thoughts" };
-
-export default async function UrgesPage({ searchParams }: PageProps<"/urges">) {
+async function load({ searchParams }: PageArgs) {
   const sp = await searchParams;
   const tab = sp.tab === "thoughts" ? "thoughts" : "urges";
   const { tz, today } = await getContext();
@@ -86,7 +86,7 @@ export default async function UrgesPage({ searchParams }: PageProps<"/urges">) {
                     <span className="font-medium tabular">{u.intensity}/10</span>
                     <span className="text-muted-foreground">{u.trigger_categories.map((t) => TRIGGER_LABEL[t]).join(", ") || "no trigger"}</span>
                     <span className="text-xs text-muted-foreground">{u.resulted_in_consumption ? "led to consumption" : u.resisted ? "resisted" : ""}</span>
-                    <Link href={`/urges/urge/${u.id}`} className="ml-auto rounded-md p-1.5 text-muted-foreground hover:bg-muted" aria-label="Edit"><Pencil className="size-4" /></Link>
+                    <Link href={`/urges/urge/view?id=${u.id}`} className="ml-auto rounded-md p-1.5 text-muted-foreground hover:bg-muted" aria-label="Edit"><Pencil className="size-4" /></Link>
                   </li>
                 ))}
               </ul>
@@ -118,7 +118,7 @@ export default async function UrgesPage({ searchParams }: PageProps<"/urges">) {
                     {t.frequency != null && <span className="text-muted-foreground">×{t.frequency}</span>}
                     <span className="text-muted-foreground">{t.context ?? ""}</span>
                     {t.led_to_urge && <span className="text-xs text-muted-foreground">led to urge</span>}
-                    <Link href={`/urges/thought/${t.id}`} className="ml-auto rounded-md p-1.5 text-muted-foreground hover:bg-muted" aria-label="Edit"><Pencil className="size-4" /></Link>
+                    <Link href={`/urges/thought/view?id=${t.id}`} className="ml-auto rounded-md p-1.5 text-muted-foreground hover:bg-muted" aria-label="Edit"><Pencil className="size-4" /></Link>
                   </li>
                 ))}
               </ul>
@@ -130,4 +130,8 @@ export default async function UrgesPage({ searchParams }: PageProps<"/urges">) {
       )}
     </div>
   );
+}
+
+export default function Page() {
+  return <ClientPage load={load} title={"Urges & thoughts"} />;
 }

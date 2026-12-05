@@ -1,12 +1,12 @@
-import type { Metadata } from "next";
+"use client";
+
+import { ClientPage, type PageArgs } from "@/components/client-page";
 import { getContext } from "@/lib/data";
 import { isISODate } from "@/lib/dates";
 import { PageHeader } from "@/components/page";
 import { SessionForm } from "../session-form";
 
-export const metadata: Metadata = { title: "Record session" };
-
-export default async function NewSessionPage({ searchParams }: PageProps<"/sessions/new">) {
+async function load({ searchParams }: PageArgs) {
   const { today, tz } = await getContext();
   const d = (await searchParams).date;
   return (
@@ -25,4 +25,8 @@ export default async function NewSessionPage({ searchParams }: PageProps<"/sessi
       />
     </>
   );
+}
+
+export default function Page() {
+  return <ClientPage load={load} title={"Record session"} />;
 }

@@ -1,4 +1,3 @@
-import "server-only";
 // Builds the aggregated, de-identified data summary that is sent to the AI analysis
 // service (only with explicit consent). No notes or other free text are included.
 

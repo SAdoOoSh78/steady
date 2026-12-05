@@ -1,5 +1,8 @@
-import type { Metadata } from "next";
-import { Download } from "lucide-react";
+"use client";
+
+import { ClientPage, type PageArgs } from "@/components/client-page";
+import Link from "next/link";
+import { DownloadButton } from "@/components/download-button";
 import { getContext } from "@/lib/data";
 import { formatDate } from "@/lib/dates";
 import { REPORT_PERIODS } from "@/lib/analytics/report";
@@ -8,18 +11,16 @@ import { REPORT_DISCLAIMER, reportRows } from "@/lib/report-format";
 import { buttonVariants } from "@/components/ui/button";
 import { Notice, PageHeader, Section } from "@/components/page";
 
-export const metadata: Metadata = { title: "Reports" };
-
 const LABEL: Record<(typeof REPORT_PERIODS)[number], string> = { daily: "Daily", weekly: "Weekly", monthly: "Monthly", quarterly: "Quarterly", annual: "Annual", custom: "Custom range" };
 const input = "h-9 rounded-lg border border-input bg-transparent px-3 text-sm dark:bg-input/30";
 
-export default async function ReportsPage({ searchParams }: PageProps<"/reports">) {
+async function load({ searchParams }: PageArgs) {
   const { today } = await getContext();
   const q = parseReportQuery(await searchParams, today);
   const { report } = await loadReport(q);
   const rows = reportRows(report);
   const sections = [...new Set(rows.map((r) => r.section))];
-  const qs = new URLSearchParams({ period: q.period, date: q.anchor, start: q.start, end: q.end }).toString();
+  const query = { period: q.period, date: q.anchor, start: q.start, end: q.end };
 
   return (
     <div className="space-y-6">
@@ -28,9 +29,9 @@ export default async function ReportsPage({ searchParams }: PageProps<"/reports"
         description="Each report states its observation period and how many check-ins were completed, so missing data is not mistaken for improvement."
         actions={
           <>
-            <a href="/reports/ai" className={buttonVariants({ variant: "outline" })}>AI analysis</a>
-            <a href={`/api/reports/pdf?${qs}`} className={buttonVariants({ variant: "outline" })}><Download aria-hidden /> PDF</a>
-            <a href={`/api/reports/csv?${qs}`} className={buttonVariants({ variant: "outline" })}><Download aria-hidden /> CSV</a>
+            <Link href="/reports/ai" className={buttonVariants({ variant: "outline" })}>AI analysis</Link>
+            <DownloadButton kind="report" format="pdf" query={query}>PDF</DownloadButton>
+            <DownloadButton kind="report" format="csv" query={query}>CSV</DownloadButton>
           </>
         }
       />
@@ -93,4 +94,8 @@ export default async function ReportsPage({ searchParams }: PageProps<"/reports"
       <p className="text-xs text-muted-foreground">{REPORT_DISCLAIMER}</p>
     </div>
   );
+}
+
+export default function Page() {
+  return <ClientPage load={load} title={"Reports"} />;
 }

@@ -1,4 +1,6 @@
-import type { Metadata } from "next";
+"use client";
+
+import { ClientPage, type PageArgs } from "@/components/client-page";
 import { Target } from "lucide-react";
 import {
   getCheckins, getContext, getControlAssessments, getEarliestDate, getEmotional, getFunctional, getGoals, getSessions, getSeverity,
@@ -12,9 +14,7 @@ import { SERIES } from "@/lib/domain";
 import { Meter, TimeChart } from "@/components/charts";
 import { Change, EmptyState, fmt, HowCalculated, LinkButton, Notice, PageHeader, RangeTabs, Section, StatCard, StatGrid } from "@/components/page";
 
-export const metadata: Metadata = { title: "Progress & trends" };
-
-export default async function ProgressPage({ searchParams }: PageProps<"/progress">) {
+async function load({ searchParams }: PageArgs) {
   const { today } = await getContext();
   const range = parseRange((await searchParams).range, "90d");
   const [sessions, checkins, emotional, functional, severity, controls, goals, earliest] = await Promise.all([
@@ -118,4 +118,8 @@ export default async function ProgressPage({ searchParams }: PageProps<"/progres
       </div>
     </div>
   );
+}
+
+export default function Page() {
+  return <ClientPage load={load} title={"Progress & trends"} />;
 }

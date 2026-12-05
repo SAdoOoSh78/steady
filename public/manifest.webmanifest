@@ -2,10 +2,10 @@
   "name": "Steady",
   "short_name": "Steady",
   "description": "Private personal tracker.",
-  "start_url": "/dashboard",
-  "scope": "/",
+  "start_url": "./dashboard/",
+  "scope": "./",
   "display": "standalone",
   "background_color": "#16171c",
   "theme_color": "#3b4a8c",
-  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+  "icons": [{ "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
 }

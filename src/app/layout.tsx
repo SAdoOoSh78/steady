@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Providers } from "@/components/providers";
+import { asset } from "@/lib/nav";
 import "./globals.css";
 
 // next/font downloads fonts at build time and serves them from this app, so no
@@ -13,8 +14,8 @@ export const metadata: Metadata = {
   description: "Private personal tracker.",
   robots: { index: false, follow: false, nocache: true },
   referrer: "no-referrer",
-  icons: { icon: "/icon.svg" },
-  manifest: "/manifest.webmanifest",
+  icons: { icon: asset("/icon.svg") },
+  manifest: asset("/manifest.webmanifest"),
 };
 
 export const viewport: Viewport = {
@@ -24,7 +25,7 @@ export const viewport: Viewport = {
   ],
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning className={`${sans.variable} ${mono.variable} h-full antialiased`}>
       <body className="min-h-full">

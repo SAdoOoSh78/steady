@@ -1,4 +1,3 @@
-import "server-only";
 import { getAllData, getContext } from "./data";
 import { isISODate, type ISODate } from "./dates";
 import { buildReport, periodBounds, REPORT_PERIODS, type ReportPeriod } from "./analytics/report";

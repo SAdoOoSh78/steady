@@ -1,5 +1,7 @@
-import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+"use client";
+
+import { ClientPage, type PageArgs } from "@/components/client-page";
+import { notFound } from "@/lib/nav";
 import { z } from "zod";
 import { getContext, getUser } from "@/lib/data";
 import { utcToLocalDateTime } from "@/lib/dates";
@@ -9,9 +11,7 @@ import { DeleteButton } from "@/components/delete-button";
 import { PageHeader } from "@/components/page";
 import { UrgeForm } from "../../forms";
 
-export const metadata: Metadata = { title: "Edit urge" };
-
-export default async function EditUrgePage({ params }: PageProps<"/urges/urge/[id]">) {
+async function load({ params }: PageArgs) {
   const { id } = await params;
   if (!z.uuid().safeParse(id).success) notFound();
   const [{ tz }, { supabase }] = await Promise.all([getContext(), getUser()]);
@@ -28,4 +28,8 @@ export default async function EditUrgePage({ params }: PageProps<"/urges/urge/[i
       }} />
     </>
   );
+}
+
+export default function Page() {
+  return <ClientPage load={load} title={"Edit urge"} />;
 }

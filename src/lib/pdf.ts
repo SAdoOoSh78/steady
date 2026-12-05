@@ -1,4 +1,3 @@
-import "server-only";
 import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFPage } from "pdf-lib";
 import type { ReportRow } from "./report-format";
 

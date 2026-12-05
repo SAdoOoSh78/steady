@@ -1,12 +1,12 @@
-import type { Metadata } from "next";
+"use client";
+
+import { ClientPage } from "@/components/client-page";
 import { getContext } from "@/lib/data";
 import { utcToLocalDateTime } from "@/lib/dates";
 import { PageHeader } from "@/components/page";
 import { UrgeForm } from "../../forms";
 
-export const metadata: Metadata = { title: "Log urge" };
-
-export default async function NewUrgePage() {
+async function load() {
   const { tz } = await getContext();
   return (
     <>
@@ -17,4 +17,8 @@ export default async function NewUrgePage() {
       }} />
     </>
   );
+}
+
+export default function Page() {
+  return <ClientPage load={load} title={"Log urge"} />;
 }

@@ -1,4 +1,6 @@
-import type { Metadata } from "next";
+"use client";
+
+import { ClientPage } from "@/components/client-page";
 import { Plus } from "lucide-react";
 import { getCheckins, getContext, getFunctional, getSessions } from "@/lib/data";
 import { addDays, formatDate, formatHours } from "@/lib/dates";
@@ -12,14 +14,12 @@ import { Meter, TimeChart } from "@/components/charts";
 import { AssessmentHistory } from "@/components/assessment-history";
 import { Change, EmptyState, fmt, HowCalculated, LinkButton, NOT_CLINICAL, Notice, PageHeader, Section, StatCard, StatGrid } from "@/components/page";
 
-export const metadata: Metadata = { title: "Functional impact" };
-
 const col = (r: FunctionalImpact, d: (typeof FUNCTIONAL_DOMAINS)[number]) => {
   const v = (r as unknown as Record<string, number | null>)[FUNCTIONAL_COLUMN[d]];
   return v == null ? null : Number(v);
 };
 
-export default async function ImpactPage() {
+async function load() {
   const { today } = await getContext();
   const from = addDays(today, -27);
   const [rows, checkins, sessions] = await Promise.all([getFunctional(), getCheckins({ from, to: today }), getSessions({ from, to: today })]);
@@ -92,4 +92,8 @@ export default async function ImpactPage() {
       </Section>
     </div>
   );
+}
+
+export default function Page() {
+  return <ClientPage load={load} title={"Functional impact"} />;
 }

@@ -1,17 +1,15 @@
 import type { NextConfig } from "next";
 
-const securityHeaders = [
-  { key: "X-Frame-Options", value: "DENY" },
-  { key: "X-Content-Type-Options", value: "nosniff" },
-  { key: "Referrer-Policy", value: "no-referrer" },
-  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), interest-cohort=()" },
-  { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" },
-  { key: "X-Robots-Tag", value: "noindex, nofollow" },
-];
+// Static export for GitHub Pages: every page is plain HTML/JS, data is loaded in the
+// browser from Supabase (protected by Row Level Security). The site is served under
+// /<repo>, set through NEXT_PUBLIC_BASE_PATH at build time ("" when running locally).
+const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
 
 const nextConfig: NextConfig = {
-  // Every page is private and per-user, so pages render on each request and
-  // nothing user-specific is kept in a server cache.
+  output: "export",
+  basePath,
+  trailingSlash: true,
+  images: { unoptimized: true },
   poweredByHeader: false,
   turbopack: {
     rules: {
@@ -20,9 +18,6 @@ const nextConfig: NextConfig = {
         as: "*.css",
       },
     },
-  },
-  async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
   },
 };
 

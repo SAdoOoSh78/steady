@@ -1,4 +1,6 @@
-import type { Metadata } from "next";
+"use client";
+
+import { ClientPage } from "@/components/client-page";
 import { Plus } from "lucide-react";
 import { getDependency, getIdentity } from "@/lib/data";
 import { formatDate } from "@/lib/dates";
@@ -9,9 +11,7 @@ import { Meter, TimeChart } from "@/components/charts";
 import { AssessmentHistory } from "@/components/assessment-history";
 import { Change, EmptyState, HowCalculated, LinkButton, NOT_CLINICAL, Notice, PageHeader, Section } from "@/components/page";
 
-export const metadata: Metadata = { title: "Identity & dependency" };
-
-export default async function IdentityPage() {
+async function load() {
   const [identity, dependency] = await Promise.all([getIdentity(), getDependency()]);
   const [id, idPrev] = identity;
   const [dep, depPrev] = dependency;
@@ -122,4 +122,8 @@ export default async function IdentityPage() {
       </Section>
     </div>
   );
+}
+
+export default function Page() {
+  return <ClientPage load={load} title={"Identity & dependency"} />;
 }

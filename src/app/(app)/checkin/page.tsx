@@ -1,4 +1,6 @@
-import type { Metadata } from "next";
+"use client";
+
+import { ClientPage, type PageArgs } from "@/components/client-page";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { getCheckin, getCheckins, getContext, getSessions } from "@/lib/data";
@@ -9,9 +11,7 @@ import { DeleteButton } from "@/components/delete-button";
 import { PageHeader, Section } from "@/components/page";
 import { CheckinForm } from "./checkin-form";
 
-export const metadata: Metadata = { title: "Daily check-in" };
-
-export default async function CheckinPage({ searchParams }: PageProps<"/checkin">) {
+async function load({ searchParams }: PageArgs) {
   const { today } = await getContext();
   const raw = (await searchParams).date;
   const date = isISODate(raw) && raw <= today ? raw : today;
@@ -71,4 +71,8 @@ export default async function CheckinPage({ searchParams }: PageProps<"/checkin"
       <CheckinForm key={date} initial={base} fromSessions={{ count: sessions.length, minutes }} isNew={!existing} />
     </div>
   );
+}
+
+export default function Page() {
+  return <ClientPage load={load} title={"Daily check-in"} />;
 }

@@ -1,4 +1,6 @@
-import type { Metadata } from "next";
+"use client";
+
+import { ClientPage, type PageArgs } from "@/components/client-page";
 import { getCheckins, getContext, getEarliestDate, getSessions } from "@/lib/data";
 import { formatMinutes, parseRange, rangeBounds } from "@/lib/dates";
 import { compareSessionTypes } from "@/lib/analytics/comparison";
@@ -6,8 +8,6 @@ import { mean, MIN_GROUP_SIZE, round } from "@/lib/analytics/stats";
 import { SERIES } from "@/lib/domain";
 import { TimeChart } from "@/components/charts";
 import { HowCalculated, Notice, PageHeader, RangeTabs, Section } from "@/components/page";
-
-export const metadata: Metadata = { title: "Orgasm vs gooning" };
 
 const ITEMS: { key: string; label: string }[] = [
   { key: "satisfaction", label: "Satisfaction" },
@@ -24,7 +24,7 @@ const ITEMS: { key: string; label: string }[] = [
   { key: "want_more_stimulation", label: "Wanting more" },
 ];
 
-export default async function AnalysisPage({ searchParams }: PageProps<"/sessions/analysis">) {
+async function load({ searchParams }: PageArgs) {
   const { today } = await getContext();
   const range = parseRange((await searchParams).range, "all");
   const earliest = await getEarliestDate();
@@ -106,4 +106,8 @@ export default async function AnalysisPage({ searchParams }: PageProps<"/session
       </div>
     </div>
   );
+}
+
+export default function Page() {
+  return <ClientPage load={load} title={"Orgasm vs gooning"} />;
 }

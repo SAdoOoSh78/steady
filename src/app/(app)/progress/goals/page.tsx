@@ -1,4 +1,6 @@
-import type { Metadata } from "next";
+"use client";
+
+import { ClientPage } from "@/components/client-page";
 import { getContext, getGoals } from "@/lib/data";
 import { formatDate } from "@/lib/dates";
 import { goalTitle } from "@/lib/analytics/goals";
@@ -7,9 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { EmptyState, Notice, PageHeader, Section } from "@/components/page";
 import { GoalActions, GoalForm } from "./goal-form";
 
-export const metadata: Metadata = { title: "Goals" };
-
-export default async function GoalsPage() {
+async function load() {
   const [{ today }, goals] = await Promise.all([getContext(), getGoals()]);
   return (
     <div className="space-y-6">
@@ -36,4 +36,8 @@ export default async function GoalsPage() {
       <GoalForm today={today} />
     </div>
   );
+}
+
+export default function Page() {
+  return <ClientPage load={load} title={"Goals"} />;
 }

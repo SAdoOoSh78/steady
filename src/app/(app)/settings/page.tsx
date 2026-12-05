@@ -1,5 +1,7 @@
-import type { Metadata } from "next";
-import { Download } from "lucide-react";
+"use client";
+
+import { ClientPage } from "@/components/client-page";
+import { DownloadButton } from "@/components/download-button";
 import { getContext, getReminders } from "@/lib/data";
 import { formatTimestamp } from "@/lib/dates";
 import { buttonVariants } from "@/components/ui/button";
@@ -7,9 +9,7 @@ import { LinkButton, PageHeader, Section } from "@/components/page";
 import { signOut } from "@/app/actions/auth";
 import { DeleteAllData, RemindersForm, SettingsForm } from "./settings-client";
 
-export const metadata: Metadata = { title: "Settings & data" };
-
-export default async function SettingsPage() {
+async function load() {
   const { profile, settings, user, tz } = await getContext();
   const reminders = await getReminders();
   return (
@@ -28,11 +28,11 @@ export default async function SettingsPage() {
         </div>
       </Section>
 
-      <Section title="Export" description="Download everything stored for your account. Files are generated on request and not kept on the server.">
+      <Section title="Export" description="Download everything stored for your account. Files are created in your browser and saved straight to your device.">
         <div className="flex flex-wrap gap-2">
-          <a href="/api/export" className={buttonVariants({ variant: "outline" })}><Download aria-hidden /> Full export (JSON)</a>
-          <a href="/api/export?format=sessions-csv" className={buttonVariants({ variant: "outline" })}><Download aria-hidden /> Sessions (CSV)</a>
-          <a href="/api/export?format=checkins-csv" className={buttonVariants({ variant: "outline" })}><Download aria-hidden /> Check-ins (CSV)</a>
+          <DownloadButton kind="export" format="json">Full export (JSON)</DownloadButton>
+          <DownloadButton kind="export" format="sessions-csv">Sessions (CSV)</DownloadButton>
+          <DownloadButton kind="export" format="checkins-csv">Check-ins (CSV)</DownloadButton>
         </div>
       </Section>
 
@@ -48,4 +48,8 @@ export default async function SettingsPage() {
       </Section>
     </div>
   );
+}
+
+export default function Page() {
+  return <ClientPage load={load} title={"Settings & data"} />;
 }
