@@ -1,0 +1,74 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { getCheckin, getCheckins, getContext, getSessions } from "@/lib/data";
+import { addDays, formatDate, isISODate, shortTime } from "@/lib/dates";
+import { deleteCheckin } from "@/app/actions/records";
+import type { CheckinInput } from "@/lib/validation";
+import { DeleteButton } from "@/components/delete-button";
+import { PageHeader, Section } from "@/components/page";
+import { CheckinForm } from "./checkin-form";
+
+export const metadata: Metadata = { title: "Daily check-in" };
+
+export default async function CheckinPage({ searchParams }: PageProps<"/checkin">) {
+  const { today } = await getContext();
+  const raw = (await searchParams).date;
+  const date = isISODate(raw) && raw <= today ? raw : today;
+  const [existing, sessions, recent] = await Promise.all([getCheckin(date), getSessions({ from: date, to: date }), getCheckins({ from: addDays(today, -13), to: today })]);
+  const minutes = sessions.reduce((a, s) => a + s.duration_minutes, 0);
+
+  const base: CheckinInput = existing
+    ? (Object.fromEntries(Object.entries(existing).filter(([k]) => !["id", "user_id", "created_at", "updated_at"].includes(k))) as unknown as CheckinInput)
+    : {
+        checkin_date: date, consumed: sessions.length > 0, session_count: sessions.length, total_consumption_minutes: Math.min(minutes, 1440),
+        masturbated: sessions.some((s) => s.masturbation), orgasmed: sessions.some((s) => s.orgasm), gooned: sessions.some((s) => s.session_type === "gooning"),
+        urge_score: null, urge_enter_world: null, urge_difficulty_resisting: null, urge_emotional_comfort: null, urge_prolonged_immersion: null,
+        thought_frequency: null, intrusive_thought_score: null, thought_redirect_difficulty: null, thought_next_session_minutes: null, thoughts_interrupted: null,
+        happiness: null, sadness: null, loneliness: null, boredom: null, stress: null, anxiety: null, emotional_emptiness: null, satisfaction: null, motivation: null,
+        bedtime: null, wake_time: null, sleep_duration: null, sleep_quality: null, consumption_delayed_bedtime: null, thoughts_affected_sleep: null,
+        study_hours: null, work_hours: null, exercise_minutes: null, social_interaction_minutes: null, household_done: null,
+        important_tasks_completed: null, tasks_postponed: null, interfered_commitments: null, functional_notes: null,
+      };
+  if (existing) {
+    base.bedtime = existing.bedtime ? shortTime(existing.bedtime) : null;
+    base.wake_time = existing.wake_time ? shortTime(existing.wake_time) : null;
+    base.study_hours = existing.study_hours == null ? null : Number(existing.study_hours);
+    base.work_hours = existing.work_hours == null ? null : Number(existing.work_hours);
+  }
+
+  const done = new Set(recent.map((c) => c.checkin_date));
+  const last14 = Array.from({ length: 14 }, (_, i) => addDays(today, -13 + i));
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Daily check-in"
+        description="About 2–4 minutes. It records your state whether or not you watched anything. Skipped days stay empty; nothing is filled in for you."
+        actions={existing ? <DeleteButton action={deleteCheckin.bind(null, existing.id)} what="this check-in" /> : undefined}
+      />
+
+      <div className="flex items-center justify-between gap-2 rounded-xl border bg-card p-3">
+        <Link href={`/checkin?date=${addDays(date, -1)}`} className="rounded-md p-1.5 hover:bg-muted" aria-label="Previous day"><ChevronLeft className="size-4" /></Link>
+        <div className="text-center">
+          <div className="font-medium">{formatDate(date, "EEEE d MMMM yyyy")}</div>
+          <div className="text-xs text-muted-foreground">{existing ? "Completed — you can update it" : "Not completed yet"}</div>
+        </div>
+        {date < today ? <Link href={`/checkin?date=${addDays(date, 1)}`} className="rounded-md p-1.5 hover:bg-muted" aria-label="Next day"><ChevronRight className="size-4" /></Link> : <span className="w-7" />}
+      </div>
+
+      <Section title="Last 14 days" description="Filled squares are completed check-ins.">
+        <div className="flex flex-wrap gap-1.5">
+          {last14.map((d) => (
+            <Link key={d} href={`/checkin?date=${d}`} title={formatDate(d)} aria-label={`${formatDate(d)}: ${done.has(d) ? "completed" : "not completed"}`}
+              className={`flex size-9 items-center justify-center rounded-md border text-xs tabular ${done.has(d) ? "border-transparent bg-[color:var(--series-1)] text-white" : "text-muted-foreground"} ${d === date ? "ring-2 ring-primary/50" : ""}`}>
+              {d.slice(8)}
+            </Link>
+          ))}
+        </div>
+      </Section>
+
+      <CheckinForm key={date} initial={base} fromSessions={{ count: sessions.length, minutes }} isNew={!existing} />
+    </div>
+  );
+}

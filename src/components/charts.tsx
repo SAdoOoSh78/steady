@@ -1,0 +1,196 @@
+"use client";
+
+// Chart primitives. Conventions: thin marks, 2px lines, 4px rounded bar ends,
+// recessive grid, one y-axis only, hover tooltip on every chart, a legend for
+// two or more series, and a table view so no value depends on colour alone.
+// Missing data is drawn as a gap, never as zero.
+
+import { useState } from "react";
+import {
+  Bar, BarChart, CartesianGrid, Legend, Line, LineChart, PolarAngleAxis, PolarGrid, PolarRadiusAxis,
+  Radar, RadarChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
+} from "recharts";
+import { Table2, LineChart as LineIcon } from "lucide-react";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+
+export interface SeriesDef {
+  key: string;
+  label: string;
+  color: string;
+}
+
+type Row = Record<string, string | number | null>;
+
+const AXIS = { fill: "var(--axis)", fontSize: 11 };
+
+function fmtVal(v: unknown, unit?: string, digits = 1) {
+  if (v == null || v === "") return "—";
+  const n = Number(v);
+  if (Number.isNaN(n)) return String(v);
+  return `${Number.isInteger(n) ? n : n.toFixed(digits)}${unit ?? ""}`;
+}
+
+function TooltipBox({ active, payload, label, unit }: { active?: boolean; payload?: { name?: string; value?: unknown; color?: string; dataKey?: string }[]; label?: string; unit?: string }) {
+  if (!active || !payload?.length) return null;
+  return (
+    <div className="rounded-lg border bg-popover px-3 py-2 text-xs shadow-md">
+      <div className="mb-1 font-medium text-foreground">{label}</div>
+      {payload.map((p) => (
+        <div key={p.dataKey} className="flex items-center gap-2 text-muted-foreground">
+          <span className="inline-block size-2.5 rounded-sm" style={{ background: p.color }} aria-hidden />
+          <span>{p.name}</span>
+          <span className="ml-auto pl-3 font-medium text-foreground tabular">{fmtVal(p.value, unit)}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function DataTable({ data, series, xLabel, unit }: { data: Row[]; series: SeriesDef[]; xLabel: string; unit?: string }) {
+  return (
+    <div className="max-h-72 overflow-auto rounded-lg border">
+      <table className="w-full text-xs">
+        <thead className="sticky top-0 bg-muted">
+          <tr>
+            <th className="px-2 py-1.5 text-left font-medium">{xLabel}</th>
+            {series.map((s) => <th key={s.key} className="px-2 py-1.5 text-right font-medium">{s.label}</th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {data.map((r, i) => (
+            <tr key={i} className="border-t">
+              <td className="px-2 py-1">{String(r.label ?? r.key ?? "")}</td>
+              {series.map((s) => <td key={s.key} className="px-2 py-1 text-right tabular">{fmtVal(r[s.key], unit)}</td>)}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export function ChartCard({ title, description, children, table, empty, emptyText = "No data recorded in this period yet." }: { title: string; description?: React.ReactNode; children: React.ReactNode; table?: React.ReactNode; empty?: boolean; emptyText?: string }) {
+  const [showTable, setShowTable] = useState(false);
+  return (
+    <Card className="min-w-0">
+      <CardHeader className="flex flex-row items-start justify-between gap-2">
+        <div className="space-y-1">
+          <CardTitle className="text-sm font-medium">{title}</CardTitle>
+          {description && <CardDescription className="text-xs">{description}</CardDescription>}
+        </div>
+        {table && !empty && (
+          <button type="button" onClick={() => setShowTable((v) => !v)} className="rounded-md p-1.5 text-muted-foreground hover:bg-muted" aria-label={showTable ? "Show chart" : "Show table"} title={showTable ? "Show chart" : "Show table"}>
+            {showTable ? <LineIcon className="size-4" /> : <Table2 className="size-4" />}
+          </button>
+        )}
+      </CardHeader>
+      <CardContent>
+        {empty ? <div className="flex h-48 items-center justify-center text-sm text-muted-foreground">{emptyText}</div> : showTable ? table : children}
+      </CardContent>
+    </Card>
+  );
+}
+
+function hasData(data: Row[], series: SeriesDef[]) {
+  return data.some((r) => series.some((s) => r[s.key] != null && Number(r[s.key]) !== 0));
+}
+
+export function TimeChart({
+  title, description, data, series, kind = "line", unit, yMax, stacked, height = 220, xLabel = "Period", emptyText,
+}: {
+  title: string;
+  description?: React.ReactNode;
+  data: Row[];
+  series: SeriesDef[];
+  kind?: "line" | "bar";
+  unit?: string;
+  yMax?: number;
+  stacked?: boolean;
+  height?: number;
+  xLabel?: string;
+  emptyText?: string;
+}) {
+  const empty = !hasData(data, series);
+  const legend = series.length >= 2;
+  const common = (
+    <>
+      <CartesianGrid vertical={false} stroke="var(--grid)" />
+      <XAxis dataKey="label" tick={AXIS} tickLine={false} axisLine={false} minTickGap={16} />
+      <YAxis tick={AXIS} tickLine={false} axisLine={false} width={34} domain={yMax != null ? [0, yMax] : [0, "auto"]} allowDecimals />
+      <Tooltip content={<TooltipBox unit={unit} />} cursor={kind === "bar" ? { fill: "var(--grid)" } : { stroke: "var(--axis)", strokeDasharray: "3 3" }} />
+      {legend && <Legend iconType="square" iconSize={9} wrapperStyle={{ fontSize: 11, color: "var(--axis)" }} />}
+    </>
+  );
+  return (
+    <ChartCard title={title} description={description} empty={empty} emptyText={emptyText} table={<DataTable data={data} series={series} xLabel={xLabel} unit={unit} />}>
+      <div style={{ height }} role="img" aria-label={`${title} chart. Use the table button for the values.`}>
+        <ResponsiveContainer width="100%" height="100%">
+          {kind === "bar" ? (
+            <BarChart data={data} barCategoryGap="20%">
+              {common}
+              {series.map((s, i) => (
+                <Bar
+                  key={s.key}
+                  dataKey={s.key}
+                  name={s.label}
+                  fill={s.color}
+                  stackId={stacked ? "a" : undefined}
+                  radius={stacked ? (i === series.length - 1 ? [4, 4, 0, 0] : [0, 0, 0, 0]) : [4, 4, 0, 0]}
+                  stroke="var(--card)"
+                  strokeWidth={stacked ? 1 : 0}
+                  maxBarSize={36}
+                  isAnimationActive={false}
+                />
+              ))}
+            </BarChart>
+          ) : (
+            <LineChart data={data}>
+              {common}
+              {series.map((s) => (
+                <Line key={s.key} type="monotone" dataKey={s.key} name={s.label} stroke={s.color} strokeWidth={2} dot={{ r: 2.5, fill: s.color, strokeWidth: 0 }} activeDot={{ r: 4, stroke: "var(--card)", strokeWidth: 2 }} connectNulls={false} isAnimationActive={false} />
+              ))}
+            </LineChart>
+          )}
+        </ResponsiveContainer>
+      </div>
+    </ChartCard>
+  );
+}
+
+export function RadarDims({ title, description, data, series, height = 300 }: { title: string; description?: React.ReactNode; data: Row[]; series: SeriesDef[]; height?: number }) {
+  const empty = !data.some((r) => series.some((s) => r[s.key] != null));
+  return (
+    <ChartCard title={title} description={description} empty={empty} emptyText="Run a self-assessment to see the dimensions." table={<DataTable data={data} series={series} xLabel="Dimension" />}>
+      <div style={{ height }} role="img" aria-label={`${title}. Use the table button for the values.`}>
+        <ResponsiveContainer width="100%" height="100%">
+          <RadarChart data={data} outerRadius="72%">
+            <PolarGrid stroke="var(--grid)" />
+            <PolarAngleAxis dataKey="label" tick={{ ...AXIS, fontSize: 10 }} />
+            <PolarRadiusAxis domain={[0, 100]} tick={false} axisLine={false} />
+            {series.map((s, i) => (
+              <Radar key={s.key} dataKey={s.key} name={s.label} stroke={s.color} fill={s.color} fillOpacity={i === 0 ? 0.18 : 0.05} strokeWidth={2} isAnimationActive={false} />
+            ))}
+            <Tooltip content={<TooltipBox />} />
+            {series.length >= 2 && <Legend iconType="square" iconSize={9} wrapperStyle={{ fontSize: 11, color: "var(--axis)" }} />}
+          </RadarChart>
+        </ResponsiveContainer>
+      </div>
+    </ChartCard>
+  );
+}
+
+/** Horizontal 0-100 meter for a single score. */
+export function Meter({ value, label, max = 100 }: { value: number | null; label: string; max?: number }) {
+  const pct = value == null ? 0 : Math.max(0, Math.min(100, (value / max) * 100));
+  return (
+    <div>
+      <div className="mb-1 flex justify-between text-xs">
+        <span className="text-muted-foreground">{label}</span>
+        <span className="font-medium tabular">{value == null ? "no data" : `${Number(value).toFixed(1)}${max === 100 ? "" : ` / ${max}`}`}</span>
+      </div>
+      <div className="h-2 overflow-hidden rounded-full bg-muted" role="meter" aria-valuemin={0} aria-valuemax={max} aria-valuenow={value ?? undefined} aria-label={label}>
+        <div className="h-full rounded-full bg-[color:var(--series-1)]" style={{ width: `${pct}%` }} />
+      </div>
+    </div>
+  );
+}

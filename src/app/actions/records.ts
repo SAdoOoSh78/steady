@@ -1,0 +1,161 @@
+"use server";
+
+// Sessions, outcomes, daily check-ins, urge events and intrusive thoughts.
+// Every action re-validates its input and runs as the signed-in user (RLS applies).
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { getContext, getUser } from "@/lib/data";
+import { localDateTimeToUtc } from "@/lib/dates";
+import { fail, ok, type ActionResult } from "@/lib/action-result";
+import {
+  checkinSchema, cleanStrings, outcomeSchema, sessionSchema, thoughtSchema, urgeSchema,
+  type CheckinInput, type OutcomeInput, type SessionInput, type ThoughtInput, type UrgeInput,
+} from "@/lib/validation";
+
+const uuid = z.uuid();
+
+function refresh() {
+  revalidatePath("/", "layout");
+}
+
+// ---------------------------------------------------------------------------
+export async function saveSession(id: string | null, input: SessionInput): Promise<ActionResult<{ id: string }>> {
+  try {
+    const v = cleanStrings(sessionSchema.parse(input));
+    const row = { ...v, orgasm_count: v.orgasm ? v.orgasm_count : null, motivation_other: v.motivations.includes("other") ? v.motivation_other : null };
+    const { supabase } = await getUser();
+    const res = id
+      ? await supabase.from("st_sessions").update(row).eq("id", uuid.parse(id)).select("id").single()
+      : await supabase.from("st_sessions").insert(row).select("id").single();
+    if (res.error) throw new Error(res.error.message);
+    refresh();
+    return ok({ id: res.data.id as string });
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function deleteSession(id: string): Promise<ActionResult<undefined>> {
+  try {
+    const { supabase } = await getUser();
+    const { error } = await supabase.from("st_sessions").delete().eq("id", uuid.parse(id));
+    if (error) throw new Error(error.message);
+    refresh();
+    return ok(undefined);
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function saveOutcome(sessionId: string, input: OutcomeInput): Promise<ActionResult<undefined>> {
+  try {
+    const v = outcomeSchema.parse(input);
+    const { supabase } = await getUser();
+    const sid = uuid.parse(sessionId);
+    const { data: s, error: se } = await supabase.from("st_sessions").select("session_type").eq("id", sid).single();
+    if (se) throw new Error("Session not found");
+    // Only keep the type-specific items that belong to this session type.
+    const row = {
+      ...v,
+      session_id: sid,
+      relaxation: s.session_type === "orgasm" ? v.relaxation : null,
+      sexual_incompleteness: s.session_type === "gooning" ? v.sexual_incompleteness : null,
+      missing_fantasy_world: s.session_type === "gooning" ? v.missing_fantasy_world : null,
+      want_more_stimulation: s.session_type === "gooning" ? v.want_more_stimulation : null,
+    };
+    const { error } = await supabase.from("st_session_outcomes").upsert(row, { onConflict: "session_id" });
+    if (error) throw new Error(error.message);
+    refresh();
+    return ok(undefined);
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+// ---------------------------------------------------------------------------
+export async function saveCheckin(input: CheckinInput): Promise<ActionResult<undefined>> {
+  try {
+    const v = cleanStrings(checkinSchema.parse(input));
+    const { supabase, today } = await getContext();
+    if (v.checkin_date > today) throw new Error("A check-in cannot be in the future.");
+    const { error } = await supabase.from("st_daily_checkins").upsert(v, { onConflict: "user_id,checkin_date" });
+    if (error) throw new Error(error.message);
+    refresh();
+    return ok(undefined);
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function deleteCheckin(id: string): Promise<ActionResult<undefined>> {
+  try {
+    const { supabase } = await getUser();
+    const { error } = await supabase.from("st_daily_checkins").delete().eq("id", uuid.parse(id));
+    if (error) throw new Error(error.message);
+    refresh();
+    return ok(undefined);
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+// ---------------------------------------------------------------------------
+export async function saveUrge(id: string | null, input: UrgeInput): Promise<ActionResult<{ id: string }>> {
+  try {
+    const v = cleanStrings(urgeSchema.parse(input));
+    const { supabase, tz } = await getContext();
+    const { occurred_at_local, ...rest } = v;
+    const row = { ...rest, occurred_at: localDateTimeToUtc(occurred_at_local, tz), trigger_other: v.trigger_categories.includes("other") ? v.trigger_other : null };
+    const res = id
+      ? await supabase.from("st_urge_events").update(row).eq("id", uuid.parse(id)).select("id").single()
+      : await supabase.from("st_urge_events").insert(row).select("id").single();
+    if (res.error) throw new Error(res.error.message);
+    refresh();
+    return ok({ id: res.data.id as string });
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function saveThought(id: string | null, input: ThoughtInput): Promise<ActionResult<{ id: string }>> {
+  try {
+    const v = cleanStrings(thoughtSchema.parse(input));
+    const { supabase, tz } = await getContext();
+    const { occurred_at_local, ...rest } = v;
+    const row = { ...rest, occurred_at: localDateTimeToUtc(occurred_at_local, tz) };
+    const res = id
+      ? await supabase.from("st_intrusive_thoughts").update(row).eq("id", uuid.parse(id)).select("id").single()
+      : await supabase.from("st_intrusive_thoughts").insert(row).select("id").single();
+    if (res.error) throw new Error(res.error.message);
+    refresh();
+    return ok({ id: res.data.id as string });
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+const DELETABLE = {
+  urge: "st_urge_events",
+  thought: "st_intrusive_thoughts",
+  emotional: "st_emotional_assessments",
+  identity: "st_identity_assessments",
+  dependency: "st_dependency_assessments",
+  functional: "st_functional_impact",
+  control: "st_control_assessments",
+} as const;
+
+/** Deletes one of the user's own records. Self-assessment history is intentionally not deletable here. */
+export async function deleteRecord(kind: keyof typeof DELETABLE, id: string): Promise<ActionResult<undefined>> {
+  try {
+    const table = DELETABLE[kind];
+    if (!table) throw new Error("Unknown record type");
+    const { supabase } = await getUser();
+    const { error } = await supabase.from(table).delete().eq("id", uuid.parse(id));
+    if (error) throw new Error(error.message);
+    refresh();
+    return ok(undefined);
+  } catch (e) {
+    return fail(e);
+  }
+}

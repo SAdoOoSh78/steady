@@ -1,15 +1,6 @@
 [build]
-  publish = "."
-  command = ""
+  command = "npm run build"
+  publish = ".next"
 
-[[headers]]
-  for = "/sw.js"
-  [headers.values]
-    Cache-Control = "no-cache"
-
-[[headers]]
-  for = "/*"
-  [headers.values]
-    X-Frame-Options = "DENY"
-    Referrer-Policy = "no-referrer"
-    X-Content-Type-Options = "nosniff"
+[build.environment]
+  NODE_VERSION = "22"
