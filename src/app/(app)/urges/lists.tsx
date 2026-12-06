@@ -6,6 +6,8 @@ import { Pencil, Search } from "lucide-react";
 import { formatTimestamp } from "@/lib/dates";
 import { TRIGGER_LABEL, TRIGGERS } from "@/lib/domain";
 import { EmptyState, LinkButton } from "@/components/page";
+import { DeleteButton } from "@/components/delete-button";
+import { deleteRecord, restoreRecord } from "@/app/actions/records";
 import { NativeSelect, TextInput } from "@/components/form-controls";
 import type { IntrusiveThought, UrgeEvent } from "@/lib/types";
 
@@ -54,7 +56,10 @@ export function UrgeList({ urges, tz }: { urges: UrgeEvent[]; tz: string }) {
               <span className="font-medium tabular">{u.intensity}/10</span>
               <span className="text-muted-foreground">{u.trigger_categories.map((t) => TRIGGER_LABEL[t]).join(", ") || "no trigger"}</span>
               <span className="text-xs text-muted-foreground">{u.resulted_in_consumption ? "led to consumption" : u.resisted ? "resisted" : ""}{u.redirected_attention ? " · redirected" : ""}</span>
-              <Link href={`/urges/urge/view?id=${u.id}`} className="ml-auto rounded-md p-1.5 text-muted-foreground hover:bg-muted" aria-label="Edit"><Pencil className="size-4" /></Link>
+              <span className="ml-auto flex items-center gap-0.5">
+                <Link href={`/urges/urge/view?id=${u.id}`} className="rounded-md p-1.5 text-muted-foreground hover:bg-muted" aria-label="Edit urge"><Pencil className="size-4" /></Link>
+                <DeleteButton size="icon-sm" what="urge" action={deleteRecord.bind(null, "urge", u.id)} undo={() => restoreRecord("urge", u as unknown as Record<string, unknown>)} />
+              </span>
             </li>
           ))}
         </ul>
@@ -83,7 +88,10 @@ export function ThoughtList({ thoughts, tz }: { thoughts: IntrusiveThought[]; tz
               {t.frequency != null && <span className="text-muted-foreground">×{t.frequency}</span>}
               <span className="text-muted-foreground">{t.context ?? ""}</span>
               {t.led_to_urge && <span className="text-xs text-muted-foreground">led to urge</span>}
-              <Link href={`/urges/thought/view?id=${t.id}`} className="ml-auto rounded-md p-1.5 text-muted-foreground hover:bg-muted" aria-label="Edit"><Pencil className="size-4" /></Link>
+              <span className="ml-auto flex items-center gap-0.5">
+                <Link href={`/urges/thought/view?id=${t.id}`} className="rounded-md p-1.5 text-muted-foreground hover:bg-muted" aria-label="Edit thought"><Pencil className="size-4" /></Link>
+                <DeleteButton size="icon-sm" what="thought record" action={deleteRecord.bind(null, "thought", t.id)} undo={() => restoreRecord("thought", t as unknown as Record<string, unknown>)} />
+              </span>
             </li>
           ))}
         </ul>

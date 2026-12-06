@@ -1,0 +1,120 @@
+{
+ "st_profiles": {
+  "timezone": "Europe/Amsterdam",
+  "preferred_theme": "system",
+  "settings_json": {}
+ },
+ "st_baseline_items": {
+  "value_text": "",
+  "sort_order": 0
+ },
+ "st_sessions": {
+  "masturbation": false,
+  "orgasm": false,
+  "lost_track_of_time": false,
+  "motivations": [],
+  "stop_attempts": 0,
+  "postponed_stopping": false,
+  "cancelled_plans": false,
+  "sacrificed_sleep": false,
+  "postponed_study_work": false,
+  "broke_commitment": false
+ },
+ "st_session_outcomes": {},
+ "st_daily_checkins": {
+  "consumed": false,
+  "session_count": 0,
+  "total_consumption_minutes": 0,
+  "masturbated": false,
+  "orgasmed": false,
+  "gooned": false
+ },
+ "st_urge_events": {
+  "trigger_categories": [],
+  "resulted_in_consumption": false,
+  "resisted": false,
+  "redirected_attention": false
+ },
+ "st_intrusive_thoughts": {
+  "led_to_urge": false
+ },
+ "st_emotional_assessments": {},
+ "st_identity_assessments": {},
+ "st_dependency_assessments": {},
+ "st_control_assessments": {
+  "unsuccessful_control_attempts": 0,
+  "commitments_broken": 0
+ },
+ "st_functional_impact": {},
+ "st_severity_assessments": {
+  "level_change_reason": "",
+  "observations": []
+ },
+ "st_goals": {
+  "config": {},
+  "start_date": "__today__",
+  "active": true
+ },
+ "st_reminders": {
+  "weekdays": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6
+  ],
+  "enabled": true
+ },
+ "st_ai_analyses": {},
+ "st_user_preferences": {
+  "goal_mode": "controlled_limit",
+  "target_bedtime": "23:00",
+  "target_wake": "06:00",
+  "min_sleep_minutes": 360,
+  "preferred_sleep_minutes": 480,
+  "focus_start": "10:00",
+  "focus_end": "14:00",
+  "planner_day_start": "05:00",
+  "planner_day_end_hour": 26,
+  "discreet_reminders": true,
+  "info_panel": true,
+  "dashboard_hidden": [],
+  "routine_setup_done": false
+ },
+ "st_activity_categories": {
+  "protected": false,
+  "sort_order": 0
+ },
+ "st_recurring_rules": {
+  "interval": 1,
+  "enabled": true,
+  "kind": "regular",
+  "priority": "normal",
+  "reminders": {}
+ },
+ "st_activities": {
+  "kind": "regular",
+  "priority": "normal",
+  "status": "planned",
+  "reminders": {}
+ },
+ "st_daily_schedule_summaries": {
+  "snapshot": {}
+ },
+ "st_weekly_schedule_summaries": {
+  "snapshot": {}
+ },
+ "st_templates": {
+  "sort_order": 0
+ },
+ "st_screenings": {
+  "instrument_version": "",
+  "completed_on": "__today__",
+  "answers": {},
+  "subscales": {},
+  "interpretation": "",
+  "notes": ""
+ }
+}

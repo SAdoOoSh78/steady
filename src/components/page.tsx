@@ -113,7 +113,7 @@ export function Notice({ children, tone = "info" }: { children: React.ReactNode;
 /** Range filter as links, so it works without client JavaScript and keeps the URL shareable with yourself. */
 export function RangeTabs({ current, basePath, extra }: { current: RangeKey; basePath: string; extra?: Record<string, string> }) {
   return (
-    <div role="tablist" aria-label="Time range" className="inline-flex flex-wrap gap-1 rounded-lg border bg-card p-1">
+    <div role="tablist" aria-label="Time range" className="inline-flex max-w-full gap-1 overflow-x-auto rounded-lg border bg-card p-1">
       {RANGE_KEYS.map((k) => (
         <Link
           key={k}
@@ -121,7 +121,7 @@ export function RangeTabs({ current, basePath, extra }: { current: RangeKey; bas
           aria-selected={k === current}
           href={{ pathname: basePath, query: { ...extra, range: k } }}
           scroll={false}
-          className={cn("rounded-md px-2.5 py-1 text-xs text-muted-foreground hover:text-foreground", k === current && "bg-primary/10 font-medium text-primary")}
+          className={cn("shrink-0 rounded-md px-2.5 py-1 text-xs whitespace-nowrap text-muted-foreground hover:text-foreground", k === current && "bg-primary/10 font-medium text-primary")}
         >
           {RANGE_LABELS[k]}
         </Link>

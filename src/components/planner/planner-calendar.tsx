@@ -180,7 +180,12 @@ export function PlannerCalendar({ tz, today, prefs, categories, initialView, ini
     const start = arg.start.toISOString().slice(0, 10);
     const end = addDays(arg.end.toISOString().slice(0, 10), -1);
     const r = { start, end, view: arg.view.type as PlannerView };
-    setTitle(arg.view.title);
+    // The day view runs past midnight (to 02:00), so FullCalendar's own title spans two dates.
+    const span = arg.view.type === "timeGridDay" ? 1 : arg.view.type === "timeGridThreeDay" ? 3 : arg.view.type === "timeGridWeek" ? 7 : 0;
+    const last = span ? addDays(start, span - 1) : null;
+    setTitle(span === 1 ? formatDate(start, "EEEE d MMMM yyyy")
+      : last ? `${formatDate(start, start.slice(0, 4) === last.slice(0, 4) ? "d MMM" : "d MMM yyyy")} – ${formatDate(last, "d MMM yyyy")}`
+      : arg.view.title);
     setRange((prev) => (prev && prev.start === r.start && prev.end === r.end && prev.view === r.view ? prev : r));
     onRangeChange?.(r);
     setCopyTo(addDays(start, 1));

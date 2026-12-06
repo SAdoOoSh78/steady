@@ -4,7 +4,8 @@
 import { refreshData } from "@/lib/refresh";
 import { z } from "zod";
 import { getContext, getUser } from "@/lib/data";
-import { localDateTimeToUtc } from "@/lib/dates";
+import { isISODate, localDateTimeToUtc } from "@/lib/dates";
+import type { Session } from "@/lib/types";
 import { fail, ok, type ActionResult } from "@/lib/action-result";
 import {
   checkinSchema, cleanStrings, outcomeSchema, sessionSchema, thoughtSchema, urgeSchema,
@@ -49,6 +50,43 @@ export async function deleteSession(id: string): Promise<ActionResult<undefined>
     const { supabase } = await getUser();
     const { error } = await supabase.from("st_sessions").delete().eq("id", uuid.parse(id));
     if (error) throw new Error(error.message);
+    refresh();
+    return ok(undefined);
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** Copies a session (without its questionnaire) to another date. */
+export async function duplicateSession(id: string, date: string): Promise<ActionResult<{ id: string }>> {
+  try {
+    const { supabase, today } = await getContext();
+    if (!isISODate(date) || date > today) throw new Error("Choose a date that is not in the future.");
+    const { data, error } = await supabase.from("st_sessions").select("*").eq("id", uuid.parse(id)).single();
+    if (error || !data) throw new Error(error?.message ?? "Session not found");
+    const { id: _id, user_id: _u, created_at: _c, updated_at: _up, duration_minutes: _d, outcome: _o, ...copy } = data as Session;
+    void _id; void _u; void _c; void _up; void _d; void _o;
+    const res = await supabase.from("st_sessions").insert({ ...copy, session_date: date, limit_reflection: null }).select("id").single();
+    if (res.error) throw new Error(res.error.message);
+    refresh();
+    return ok({ id: res.data.id as string });
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** Re-creates a deleted session (and its questionnaire) from a snapshot — used by Undo. */
+export async function restoreSession(snapshot: Session): Promise<ActionResult<undefined>> {
+  try {
+    const { supabase } = await getUser();
+    const { outcome, duration_minutes: _d, ...row } = snapshot;
+    void _d;
+    const { error } = await supabase.from("st_sessions").insert(row);
+    if (error) throw new Error(error.message);
+    if (outcome) {
+      const r = await supabase.from("st_session_outcomes").insert(outcome);
+      if (r.error) throw new Error(r.error.message);
+    }
     refresh();
     return ok(undefined);
   } catch (e) {
@@ -153,6 +191,21 @@ const DELETABLE = {
   control: "st_control_assessments",
   severity: "st_severity_assessments",
 } as const;
+
+/** Re-creates a deleted record from its snapshot — used by Undo. */
+export async function restoreRecord(kind: keyof typeof DELETABLE, snapshot: Record<string, unknown>): Promise<ActionResult<undefined>> {
+  try {
+    const table = DELETABLE[kind];
+    if (!table) throw new Error("Unknown record type");
+    const { supabase } = await getUser();
+    const { error } = await supabase.from(table).insert(snapshot);
+    if (error) throw new Error(error.message);
+    refresh();
+    return ok(undefined);
+  } catch (e) {
+    return fail(e);
+  }
+}
 
 /** Deletes one of the user's own records (each delete is confirmed in the interface). */
 export async function deleteRecord(kind: keyof typeof DELETABLE, id: string): Promise<ActionResult<undefined>> {

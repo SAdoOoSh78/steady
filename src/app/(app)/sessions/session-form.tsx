@@ -25,7 +25,7 @@ function nowHHMM() {
 /** Fields a session template may fill (never date, times or notes). */
 const TEMPLATE_FIELDS = ["session_type", "masturbation", "orgasm", "intended_duration", "max_duration", "motivations", "planned"] as const;
 
-export function SessionForm({ id, initial, timezoneNote, templates = [], activityId = null, plannedNote }: {
+export function SessionForm({ id, initial, timezoneNote, templates = [], activityId = null, plannedNote, onSaved, onCancel }: {
   id: string | null;
   initial: SessionInput;
   timezoneNote: string;
@@ -33,6 +33,9 @@ export function SessionForm({ id, initial, timezoneNote, templates = [], activit
   /** Planned block being recorded; it is linked to the saved session. */
   activityId?: string | null;
   plannedNote?: string;
+  /** When given (e.g. in a side panel), called after saving instead of navigating away. */
+  onSaved?: (id: string) => void;
+  onCancel?: () => void;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -49,13 +52,25 @@ export function SessionForm({ id, initial, timezoneNote, templates = [], activit
       const res = await saveSession(id, v, activityId);
       if (!res.ok) return void toast.error(res.error);
       toast.success(id ? "Session updated" : activityId ? "Session recorded and linked to your plan" : "Session saved");
-      router.push(id ? `/sessions` : `/sessions/outcome?id=${res.data.id}`);
+      if (onSaved) onSaved(res.data.id);
+      else router.push(id ? `/sessions` : `/sessions/outcome?id=${res.data.id}`);
     });
 
   const setType = (t: SessionInput["session_type"]) => {
     setValue("session_type", t, { shouldValidate: true });
     if (t === "orgasm") { setValue("orgasm", true); setValue("masturbation", true); }
     if (t === "gooning") { setValue("orgasm", false); setValue("orgasm_count", null); setValue("masturbation", true); }
+  };
+
+  /** "It just ended and lasted N minutes": fills date, start and end in one tap. */
+  const justEnded = (mins: number) => {
+    const end = new Date();
+    const start = new Date(end.getTime() - mins * 60000);
+    const hm = (d: Date) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+    const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    setValue("session_date", iso(start), { shouldValidate: true });
+    setValue("start_time", hm(start), { shouldValidate: true });
+    setValue("end_time", hm(end), { shouldValidate: true });
   };
 
   const applyTemplate = (p: Record<string, unknown>) => {
@@ -69,6 +84,16 @@ export function SessionForm({ id, initial, timezoneNote, templates = [], activit
       {plannedNote && <p className="rounded-lg border border-dashed px-3 py-2 text-sm text-muted-foreground">{plannedNote}</p>}
 
       <FormSection title="Essentials" description={timezoneNote}>
+        {!id && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="mr-1 text-xs text-muted-foreground">Just ended, lasted</span>
+            {[15, 30, 45, 60, 90, 120, 180].map((m) => (
+              <button key={m} type="button" onClick={() => justEnded(m)} className="rounded-full border bg-background px-2.5 py-1 text-xs tabular transition-colors hover:border-primary/50 hover:bg-accent">
+                {m < 60 ? `${m} min` : `${m / 60} h`}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="grid gap-4 sm:grid-cols-3">
           <Field label="Date" htmlFor="session_date" error={errors.session_date?.message}>
             <TextInput id="session_date" type="date" {...register("session_date")} />
@@ -90,7 +115,7 @@ export function SessionForm({ id, initial, timezoneNote, templates = [], activit
         <div role="radiogroup" aria-label="Session type" className="grid gap-2 sm:grid-cols-3">
           {SESSION_TYPES.map((t) => (
             <button key={t.value} type="button" role="radio" aria-checked={type === t.value} onClick={() => setType(t.value)}
-              className={cn("rounded-lg border p-3 text-left hover:bg-muted", type === t.value && "border-primary ring-2 ring-primary/30")}>
+              className={cn("rounded-lg border p-3 text-left transition-colors hover:bg-accent/50", type === t.value && "border-primary bg-primary/5 ring-2 ring-primary/25")}>
               <div className="text-sm font-medium">{t.label}</div>
               <div className="text-xs text-muted-foreground">{t.description}</div>
             </button>
@@ -161,7 +186,7 @@ export function SessionForm({ id, initial, timezoneNote, templates = [], activit
 
       <div className="flex gap-2">
         <Button type="submit" disabled={pending}>{pending ? "Saving…" : id ? "Save changes" : "Save session"}</Button>
-        <Button type="button" variant="outline" onClick={() => router.back()}>Cancel</Button>
+        <Button type="button" variant="outline" onClick={() => (onCancel ? onCancel() : router.back())}>Cancel</Button>
       </div>
     </form>
   );

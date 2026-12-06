@@ -39,19 +39,23 @@ export function useSaveState(): SaveState {
   );
 }
 
-/** fetch wrapper that reports database writes (not reads, not auth) to the indicator. */
-export const trackedFetch: typeof fetch = async (input, init) => {
-  const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-  const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
-  const isWrite = method !== "GET" && method !== "HEAD" && /\/rest\/v1\//.test(url);
-  if (!isWrite) return fetch(input, init);
-  beginSave();
-  try {
-    const res = await fetch(input, init);
-    endSave(res.ok, res.ok ? undefined : `Save failed (${res.status})`);
-    return res;
-  } catch (e) {
-    endSave(false, e instanceof Error ? e.message : "Network error");
-    throw e;
-  }
-};
+/** Wraps a fetch implementation so database writes (not reads, not auth) report to the indicator. */
+export function trackWrites(base: typeof fetch): typeof fetch {
+  return async (input, init) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
+    const isWrite = method !== "GET" && method !== "HEAD" && /\/rest\/v1\//.test(url);
+    if (!isWrite) return base(input, init);
+    beginSave();
+    try {
+      const res = await base(input, init);
+      endSave(res.ok, res.ok ? undefined : `Save failed (${res.status})`);
+      return res;
+    } catch (e) {
+      endSave(false, e instanceof Error ? e.message : "Network error");
+      throw e;
+    }
+  };
+}
+
+export const trackedFetch: typeof fetch = trackWrites((input, init) => fetch(input, init));

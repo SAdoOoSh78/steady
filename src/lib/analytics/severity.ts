@@ -698,7 +698,7 @@ function buildReport(c: ReportCtx): AssessmentReport {
 
   // Protective factors: low dimensions and helpful behaviours actually recorded.
   const protective: ReportPoint[] = dims.filter((d) => d.score != null && d.score < 25 && !NEUTRAL_DIMENSIONS.includes(d.key))
-    .map((d) => ({ dimension: d.key, text: `${d.label} is low (${d.score}/100).`, evidence: lowestOf(d) }));
+    .map((d) => ({ dimension: d.key, text: `${d.label} is in the ${bandName(d.score)} range (${d.score}/100).`, evidence: lowestOf(d) }));
   const resisted = c.urges.filter((u) => u.resisted || u.redirected_attention).length;
   if (c.urges.length >= 5 && resisted / c.urges.length >= 0.5) protective.push({ text: `You resisted or redirected ${resisted} of ${c.urges.length} logged urges.` });
   const within = c.withIntent.filter((s) => s.duration_minutes <= (s.intended_duration as number)).length;

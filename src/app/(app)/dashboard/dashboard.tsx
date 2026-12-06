@@ -8,12 +8,21 @@ import { savePreferences } from "@/app/actions/planner";
 import { TimeChart, type Granularity, type SeriesDef } from "@/components/charts";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { EmptyState, HowCalculated, LinkButton, PageHeader, RangeTabs, Section, StatCard, StatGrid } from "@/components/page";
+import { EmptyState, HowCalculated, LinkButton, PageHeader, RangeTabs, Section, StatCard } from "@/components/page";
+import { cn } from "@/lib/utils";
 import { sessionsHref } from "@/lib/chart-links";
 import { formatDate, formatMinutes, type ISODate, type RangeKey } from "@/lib/dates";
 import type { Insight } from "@/lib/analytics/insights";
 
 type Row = Record<string, string | number | null>;
+
+const GROUPS: { key: string; label: string; href: string; cards: string[] }[] = [
+  { key: "consumption", label: "Consumption", href: "/sessions", cards: ["month", "sessions", "avg", "longest", "orgasm", "gooning"] },
+  { key: "mind", label: "Urges and thoughts", href: "/urges", cards: ["urge", "intrusive"] },
+  { key: "attachment", label: "Attachment, control and impact", href: "/assessment", cards: ["severity", "screening", "control", "stopping", "functional", "emotional", "identity", "reliance"] },
+  { key: "routine", label: "Routine and sleep", href: "/planner/week", cards: ["adherence", "planned", "sleep"] },
+];
+const HERO = ["today", "week"];
 
 export interface CardDef {
   key: string;
@@ -68,8 +77,9 @@ export function Dashboard({ range, start, end, cards, charts, hidden: initialHid
   return (
     <div className="space-y-6">
       <PageHeader
+        eyebrow="Overview"
         title="Dashboard"
-        description={`Overview for ${formatDate(start)} – ${formatDate(end)}. Only recorded data is used; days without records are not treated as zero.`}
+        description="Every tile and chart opens the records behind it. Only recorded data is used; days without records are not treated as zero."
         actions={
           <>
             <LinkButton href="/sessions/new"><Plus aria-hidden /> Session</LinkButton>
@@ -89,21 +99,45 @@ export function Dashboard({ range, start, end, cards, charts, hidden: initialHid
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-          {todayCheckin ? (
-            <span className="inline-flex items-center gap-1.5 text-muted-foreground"><CircleCheck className="size-4 text-[color:var(--status-good)]" aria-hidden /> Today&apos;s check-in done</span>
-          ) : (
-            <Link href="/checkin" className="text-primary hover:underline">Today&apos;s check-in is not done yet</Link>
-          )}
-          {routine.unrecorded > 0 && <Link href="/planner/day" className="text-primary hover:underline">{routine.unrecorded} planned block(s) need a status</Link>}
-          {routine.displaced > 0 && <span className="text-muted-foreground">{formatMinutes(routine.displaced)} of planned time displaced by consumption in this period</span>}
-        </div>
+        <span className="text-sm text-muted-foreground">{formatDate(start)} – {formatDate(end)}</span>
         <RangeTabs current={range} basePath="/dashboard" />
       </div>
 
-      <StatGrid>
-        {cards.filter((c) => show(`card:${c.key}`)).map((c) => <StatCard key={c.key} label={c.label} value={c.value} sub={c.sub} href={c.href} how={c.how} />)}
-      </StatGrid>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {cards.filter((c) => HERO.includes(c.key) && show(`card:${c.key}`)).map((c) => (
+          <StatCard key={c.key} label={c.label} value={c.value} sub={c.sub} href={c.href} how={c.how} className="bg-gradient-to-br from-primary/[0.06] to-transparent" />
+        ))}
+        <Link href="/checkin" className={cn("flex flex-col justify-between rounded-xl border p-4 shadow-card transition-colors hover:border-primary/40", todayCheckin ? "bg-card" : "border-primary/40 bg-primary/[0.06]")}>
+          <span className="text-xs font-medium text-muted-foreground">Today&apos;s check-in</span>
+          <span className="mt-1.5 flex items-center gap-2 text-lg font-semibold">
+            {todayCheckin ? <><CircleCheck className="size-5 text-[color:var(--status-good)]" aria-hidden /> Done</> : <><CalendarCheck className="size-5 text-primary" aria-hidden /> Not done yet</>}
+          </span>
+          <span className="mt-1 text-xs text-muted-foreground">{todayCheckin ? "Tap to review or change it" : "About 2–4 minutes, one tap per answer"}</span>
+        </Link>
+        <div className="flex flex-col justify-between rounded-xl border bg-card p-4 shadow-card">
+          <span className="text-xs font-medium text-muted-foreground">Planner</span>
+          {routine.unrecorded > 0 ? (
+            <Link href="/planner/day" className="mt-1.5 text-lg font-semibold text-primary hover:underline">{routine.unrecorded} block{routine.unrecorded === 1 ? "" : "s"} need a status</Link>
+          ) : <span className="mt-1.5 text-lg font-semibold">Up to date</span>}
+          <span className="mt-1 text-xs text-muted-foreground">{routine.displaced > 0 ? `${formatMinutes(routine.displaced)} displaced by consumption in this period` : "No planned time displaced in this period"}</span>
+        </div>
+      </div>
+
+      {GROUPS.map((g) => {
+        const list = g.cards.map((k) => cards.find((c) => c.key === k)).filter((c): c is CardDef => !!c && show(`card:${c.key}`));
+        if (!list.length) return null;
+        return (
+          <section key={g.key} className="space-y-2.5">
+            <div className="flex items-baseline justify-between gap-3">
+              <h2 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{g.label}</h2>
+              <Link href={g.href} className="text-xs text-primary hover:underline">Open</Link>
+            </div>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+              {list.map((c) => <StatCard key={c.key} label={c.label} value={c.value} sub={c.sub} href={c.href} how={c.how} />)}
+            </div>
+          </section>
+        );
+      })}
 
       {show("insights") && (
         <Section title="Observations" description="Neutral, generated only from your records. Each shows the numbers behind it. Associations are not causes.">

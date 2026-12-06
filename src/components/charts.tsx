@@ -80,7 +80,7 @@ export function ChartCard({ title, description, children, table, empty, emptyTex
     <Card className="min-w-0">
       <CardHeader className="flex flex-row items-start justify-between gap-2">
         <div className="space-y-1">
-          <CardTitle className="text-sm font-medium">{title}</CardTitle>
+          <CardTitle className="text-sm font-semibold">{title}</CardTitle>
           {description && <CardDescription className="text-xs">{description}</CardDescription>}
         </div>
         <div className="flex shrink-0 items-center gap-1">
@@ -138,7 +138,8 @@ export function TimeChart({
   const empty = !hasData(rows, series);
   const legend = series.length >= 2;
   const shownSeries = series.filter((s) => !hidden.includes(s.key));
-  const showBrush = brush ?? rows.length > 24;
+  const showBrush = brush ?? rows.length > 120;
+  const measured = rows.filter((r) => series.some((sr) => r[sr.key] != null));
   const handleClick = onPointClick
     ? (state: MouseHandlerDataParam) => {
         const i = Number(state?.activeIndex ?? state?.activeTooltipIndex);
@@ -151,7 +152,7 @@ export function TimeChart({
     <div role="tablist" aria-label="Granularity" className="inline-flex rounded-md border p-0.5">
       {(["day", "week", "month"] as const).filter((g) => variants[g]).map((g) => (
         <button key={g} role="tab" aria-selected={(gran ?? defaultGranularity) === g} onClick={() => setGran(g)}
-          className={cn("rounded px-1.5 py-0.5 text-[11px] text-muted-foreground", (gran ?? defaultGranularity) === g && "bg-muted font-medium text-foreground")}>
+          className={cn("rounded px-1.5 py-0.5 text-[11px] text-muted-foreground hover:text-foreground", (gran ?? defaultGranularity) === g && "bg-primary/10 font-medium text-primary")}>
           {g === "day" ? "Daily" : g === "week" ? "Weekly" : "Monthly"}
         </button>
       ))}
@@ -171,9 +172,32 @@ export function TimeChart({
           formatter={(value, entry) => <span style={{ opacity: hidden.includes(String((entry as { dataKey?: unknown }).dataKey)) ? 0.4 : 1 }}>{value}</span>}
         />
       )}
-      {showBrush && <Brush dataKey="label" height={18} travellerWidth={8} stroke="var(--axis)" fill="var(--card)" />}
+      {showBrush && <Brush dataKey="label" height={16} travellerWidth={6} stroke="var(--border)" fill="var(--muted)" />}
     </>
   );
+  // With one or two measurements a line chart says little; show the values instead.
+  if (kind === "line" && !empty && measured.length < 3) {
+    return (
+      <ChartCard title={title} description={description} tools={tools}>
+        <div className="flex min-h-40 flex-col justify-center gap-3">
+          <ul className="space-y-2">
+            {measured.map((r, i) => (
+              <li key={i} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 rounded-lg bg-muted/50 px-3 py-2 text-sm">
+                <span className="text-muted-foreground">{String(r.label ?? r.key ?? "")}</span>
+                <span className="flex flex-wrap gap-x-4">
+                  {series.filter((sr) => r[sr.key] != null).map((sr) => (
+                    <span key={sr.key} className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full" style={{ background: sr.color }} aria-hidden />{sr.label} <strong className="tabular">{fmtVal(r[sr.key], unit)}</strong></span>
+                  ))}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="text-xs text-muted-foreground">{measured.length === 1 ? "One measurement" : "Two measurements"} in this period — a trend line appears from three.</p>
+        </div>
+      </ChartCard>
+    );
+  }
+
   return (
     <ChartCard title={title} description={description} empty={empty} emptyText={emptyText} tools={tools}
       table={<DataTable data={rows} series={series} xLabel={gran ? (gran === "day" ? "Day" : gran === "week" ? "Week of" : "Month") : xLabel} unit={unit} />}>
@@ -202,7 +226,7 @@ export function TimeChart({
             <LineChart data={rows} onClick={handleClick}>
               {common}
               {series.map((s) => (
-                <Line key={s.key} type="monotone" dataKey={s.key} name={s.label} hide={hidden.includes(s.key)} stroke={s.color} strokeWidth={2} dot={{ r: 2.5, fill: s.color, strokeWidth: 0 }} activeDot={{ r: 4, stroke: "var(--card)", strokeWidth: 2 }} connectNulls={false} isAnimationActive={false} />
+                <Line key={s.key} type="linear" dataKey={s.key} name={s.label} hide={hidden.includes(s.key)} stroke={s.color} strokeWidth={2} dot={{ r: rows.length > 60 ? 0 : 2.5, fill: s.color, strokeWidth: 0 }} activeDot={{ r: 4, stroke: "var(--card)", strokeWidth: 2 }} connectNulls={false} isAnimationActive={false} />
               ))}
             </LineChart>
           )}

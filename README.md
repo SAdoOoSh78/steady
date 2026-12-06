@@ -24,6 +24,11 @@ It is a personal self-monitoring tool. It does not diagnose anything. All scorin
 | Optional AI analysis | Supabase Edge Function `steady-ai` calling Claude (`claude-opus-5-5`), only with explicit consent |
 | Tests | Vitest for the analytics engine |
 
+
+## Demo mode (local only)
+
+`npm run dev:demo` starts the app on http://localhost:3100 with an in-browser sample database (`src/lib/demo/`), so every page and interaction can be reviewed and tested without an account. Nothing is sent to Supabase; data lives in `localStorage` (`steady-demo-db-v1`; clear it to reset). Demo mode only exists in `next dev` — production builds and the GitHub Pages site never include it.
+
 ## How it works without a server
 
 GitHub Pages only serves static files, so:

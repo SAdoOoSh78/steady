@@ -10,7 +10,7 @@ import { addDays, formatDate, isISODate, shortTime } from "@/lib/dates";
 import { deleteCheckin } from "@/app/actions/records";
 import type { CheckinInput } from "@/lib/validation";
 import { DeleteButton } from "@/components/delete-button";
-import { PageHeader, Section } from "@/components/page";
+import { PageHeader } from "@/components/page";
 import { CheckinForm, type PlannerTotals } from "./checkin-form";
 
 async function load({ searchParams }: PageArgs) {
@@ -61,29 +61,29 @@ async function load({ searchParams }: PageArgs) {
     <div className="space-y-6">
       <PageHeader
         title="Daily check-in"
-        description="About 2–4 minutes. It records your state whether or not you watched anything. Skipped days stay empty; nothing is filled in for you."
+        eyebrow="Record"
+        description="About 2–4 minutes, one tap per answer. It records your state whether or not you watched anything. Skipped days stay empty; nothing is filled in for you."
         actions={existing ? <DeleteButton action={deleteCheckin.bind(null, existing.id)} what="this check-in" /> : undefined}
       />
 
-      <div className="flex items-center justify-between gap-2 rounded-xl border bg-card p-3">
-        <Link href={`/checkin?date=${addDays(date, -1)}`} className="rounded-md p-1.5 hover:bg-muted" aria-label="Previous day"><ChevronLeft className="size-4" /></Link>
-        <div className="text-center">
-          <div className="font-medium">{formatDate(date, "EEEE d MMMM yyyy")}</div>
-          <div className="text-xs text-muted-foreground">{existing ? "Completed — you can update it" : "Not completed yet"}</div>
+      <div className="rounded-xl border bg-card p-3 shadow-card">
+        <div className="flex items-center justify-between gap-2">
+          <Link href={`/checkin?date=${addDays(date, -1)}`} className="rounded-md p-2 hover:bg-muted" aria-label="Previous day"><ChevronLeft className="size-4" /></Link>
+          <div className="text-center">
+            <div className="font-semibold">{formatDate(date, "EEEE d MMMM yyyy")}</div>
+            <div className="text-xs text-muted-foreground">{existing ? "Completed — changes save automatically" : "Not completed yet"}</div>
+          </div>
+          {date < today ? <Link href={`/checkin?date=${addDays(date, 1)}`} className="rounded-md p-2 hover:bg-muted" aria-label="Next day"><ChevronRight className="size-4" /></Link> : <span className="w-8" />}
         </div>
-        {date < today ? <Link href={`/checkin?date=${addDays(date, 1)}`} className="rounded-md p-1.5 hover:bg-muted" aria-label="Next day"><ChevronRight className="size-4" /></Link> : <span className="w-7" />}
-      </div>
-
-      <Section title="Last 14 days" description="Filled squares are completed check-ins.">
-        <div className="flex flex-wrap gap-1.5">
-          {last14.map((d) => (
-            <Link key={d} href={`/checkin?date=${d}`} title={formatDate(d)} aria-label={`${formatDate(d)}: ${done.has(d) ? "completed" : "not completed"}`}
-              className={`flex size-9 items-center justify-center rounded-md border text-xs tabular ${done.has(d) ? "border-transparent bg-[color:var(--series-1)] text-white" : "text-muted-foreground"} ${d === date ? "ring-2 ring-primary/50" : ""}`}>
+        <div className="mt-3 flex justify-center gap-1" aria-label="Last 14 days">
+          {last14.map((d, i) => (
+            <Link key={d} href={`/checkin?date=${d}`} title={formatDate(d)} aria-label={`${formatDate(d)}: ${done.has(d) ? "completed" : "not completed"}`} aria-current={d === date ? "date" : undefined}
+              className={`${i < 6 ? "hidden sm:flex" : "flex"} size-8 shrink-0 flex-col items-center justify-center rounded-md text-[11px] leading-none tabular transition-colors ${done.has(d) ? "bg-primary/15 font-medium text-primary hover:bg-primary/25" : "border border-dashed text-muted-foreground hover:bg-muted"} ${d === date ? "ring-2 ring-primary" : ""}`}>
               {d.slice(8)}
             </Link>
           ))}
         </div>
-      </Section>
+      </div>
 
       <CheckinForm key={date} initial={base} fromSessions={{ count: sessions.length, minutes }} isNew={!existing} templates={templates} yesterday={yesterday} planner={planner} />
     </div>

@@ -5,6 +5,7 @@ import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { saveDependency, saveEmotional, saveFunctional, saveIdentity } from "@/app/actions/assessments";
 import { DEPENDENCY, EMOTIONAL, FUNCTIONAL, IDENTITY, type Questionnaire } from "@/lib/questionnaires";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Field, FormSection, ScaleInput, TextArea, TextInput } from "@/components/form-controls";
 import { TemplatePicker } from "@/components/template-picker";
@@ -73,8 +74,8 @@ export function QuestionnaireForm({ kind, today, edit, previous, templates = [] 
   };
 
   return (
-    <div className="space-y-5">
-      <div className="rounded-xl border bg-card p-4 text-sm text-muted-foreground">{q.intro}</div>
+    <div className="mx-auto max-w-3xl space-y-5">
+      <div className="rounded-xl border bg-card p-4 text-sm text-muted-foreground shadow-card">{q.intro}</div>
       {!edit && (
         <TemplatePicker kind="assessment" templates={templates.filter((t) => t.payload.questionnaire === kind)}
           onApply={(p) => loadAnswers((p.answers as Record<string, unknown>) ?? {})}
@@ -102,9 +103,14 @@ export function QuestionnaireForm({ kind, today, edit, previous, templates = [] 
               </label>
             )}
             {!isNa && g.items.map((it) => (
-              <div key={it.id} className="space-y-1.5">
-                <div className="text-sm">{it.text}</div>
+              <div key={it.id} className={cn("space-y-2 rounded-lg p-2 -mx-2", showErrors && !g.optional && answers[it.id] == null && "bg-destructive/5")}>
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="text-sm">{it.text}</span>
+                  <span className={cn("shrink-0 text-sm tabular", answers[it.id] == null ? "text-muted-foreground" : "font-semibold")}>{answers[it.id] == null ? "—" : answers[it.id]}</span>
+                </div>
                 <ScaleInput
+                  anchors={!!(it.low || it.high)}
+                  label={it.text}
                   value={answers[it.id] ?? null}
                   onChange={(v) => setAnswers((a) => ({ ...a, [it.id]: v }))}
                   invalid={showErrors && !g.optional && answers[it.id] == null}
@@ -123,10 +129,13 @@ export function QuestionnaireForm({ kind, today, edit, previous, templates = [] 
         </FormSection>
       )}
 
-      <div className="sticky bottom-20 z-10 flex items-center gap-3 rounded-xl border bg-background/95 p-3 backdrop-blur lg:bottom-4">
+      <div className="sticky bottom-20 z-10 flex flex-wrap items-center gap-3 rounded-xl border bg-card/95 p-3 shadow-lg backdrop-blur lg:bottom-4">
         <Button onClick={submit} disabled={pending}>{pending ? "Saving…" : edit ? "Save correction" : "Save assessment"}</Button>
         <Button variant="outline" onClick={() => router.push(back)}>Cancel</Button>
-        <span className="ml-auto text-xs text-muted-foreground tabular">{answered}/{req.length}</span>
+        <div className="ml-auto flex min-w-32 flex-1 items-center gap-2 sm:max-w-56">
+          <div className="h-1.5 flex-1 rounded-full bg-muted"><div className="h-full rounded-full bg-primary transition-all" style={{ width: `${req.length ? (answered / req.length) * 100 : 0}%` }} /></div>
+          <span className="text-xs text-muted-foreground tabular">{answered}/{req.length}</span>
+        </div>
       </div>
     </div>
   );

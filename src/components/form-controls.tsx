@@ -35,42 +35,61 @@ export function NativeSelect(props: React.SelectHTMLAttributes<HTMLSelectElement
 // ---------------------------------------------------------------------------
 
 /**
- * 0–10 slider. Starts unanswered (null) — shown dimmed with "not answered" — so a missing
- * answer is never confused with 0. Touching the slider sets a value; "Clear" unsets it.
+ * 0–10 rating as eleven tap targets. Starts unanswered (null) so a missing answer is
+ * never confused with 0. One tap sets a value; tapping the chosen value again — or the
+ * small "clear" button — unsets it. Arrow keys move the value; Delete clears it.
  */
-export function ScaleInput({ value, onChange, id, invalid, low = "Not at all", high = "Extremely", disabled, label }: { value: number | null | undefined; onChange: (v: number | null) => void; id?: string; invalid?: boolean; low?: string; high?: string; disabled?: boolean; label?: string }) {
+export function ScaleInput({ value, onChange, id, invalid, low = "Not at all", high = "Extremely", disabled, label, anchors = true }: { value: number | null | undefined; onChange: (v: number | null) => void; id?: string; invalid?: boolean; low?: string; high?: string; disabled?: boolean; label?: string; anchors?: boolean }) {
   const unset = value == null;
-  const commit = (e: React.SyntheticEvent<HTMLInputElement>) => onChange(Number(e.currentTarget.value));
+  const onKey = (e: React.KeyboardEvent) => {
+    if (disabled) return;
+    const v = value ?? -1;
+    if (e.key === "ArrowRight" || e.key === "ArrowUp") { e.preventDefault(); onChange(Math.min(10, v + 1)); }
+    else if (e.key === "ArrowLeft" || e.key === "ArrowDown") { e.preventDefault(); onChange(Math.max(0, v < 0 ? 0 : v - 1)); }
+    else if (e.key === "Home") { e.preventDefault(); onChange(0); }
+    else if (e.key === "End") { e.preventDefault(); onChange(10); }
+    else if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); onChange(null); }
+    else if (/^[0-9]$/.test(e.key)) { e.preventDefault(); onChange(Number(e.key)); }
+  };
   return (
-    <div id={id}>
-      <div className="flex items-center gap-3">
-        <input
-          type="range"
-          min={0}
-          max={10}
-          step={1}
-          disabled={disabled}
-          value={value ?? 5}
-          aria-label={label}
-          aria-valuetext={unset ? "not answered" : `${value} out of 10`}
-          aria-invalid={invalid || undefined}
-          onChange={commit}
-          onPointerUp={(e) => { if (unset) commit(e); }}
-          onKeyDown={(e) => { if (unset && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onChange(5); } }}
-          className={cn("scale-slider h-9 w-full cursor-pointer accent-[color:var(--primary)]", unset && "opacity-40", invalid && unset && "outline outline-1 outline-destructive/60 rounded")}
-        />
-        <span className={cn("w-16 shrink-0 text-right text-sm tabular", unset ? "text-muted-foreground" : "font-semibold")}>{unset ? "—" : `${value}/10`}</span>
+    <div id={id} className="min-w-0">
+      <div
+        role="radiogroup"
+        aria-label={label}
+        aria-invalid={invalid || undefined}
+        onKeyDown={onKey}
+        className={cn("grid grid-cols-11 gap-0.5 rounded-lg p-0.5", invalid && unset && "ring-1 ring-destructive/60")}
+      >
+        {Array.from({ length: 11 }, (_, i) => {
+          const on = value === i;
+          const below = !unset && i < (value as number);
+          return (
+            <button
+              key={i}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              aria-label={`${i}${i === 0 ? ` (${low})` : i === 10 ? ` (${high})` : ""}`}
+              tabIndex={on || (unset && i === 0) ? 0 : -1}
+              disabled={disabled}
+              onClick={() => onChange(on ? null : i)}
+              className={cn(
+                "h-8 min-w-0 rounded-md text-xs tabular transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-50",
+                on ? "bg-primary font-semibold text-primary-foreground shadow-sm" : below ? "bg-primary/15 text-foreground hover:bg-primary/25" : "bg-muted/70 text-muted-foreground hover:bg-accent hover:text-foreground",
+              )}
+            >
+              {i}
+            </button>
+          );
+        })}
       </div>
-      <div className="mt-0.5 flex justify-between text-[11px] text-muted-foreground" aria-hidden>
-        {Array.from({ length: 11 }, (_, i) => <span key={i} className="w-3 text-center tabular">{i}</span>)}
-      </div>
-      <div className="mt-0.5 flex items-center justify-between text-[11px] text-muted-foreground">
+      {anchors && <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
         <span>{low}</span>
-        {unset ? <span>not answered — move the slider</span> : (
-          <button type="button" className="underline-offset-2 hover:underline" onClick={() => onChange(null)} disabled={disabled}>Clear</button>
+        {unset ? <span className="italic">not answered</span> : (
+          <button type="button" className="rounded px-1 underline-offset-2 hover:text-foreground hover:underline" onClick={() => onChange(null)} disabled={disabled}>clear</button>
         )}
         <span>{high}</span>
-      </div>
+      </div>}
     </div>
   );
 }
@@ -81,9 +100,18 @@ export function ScaleField<T extends FieldValues>({ control, name, label, hint, 
       control={control}
       name={name}
       render={({ field, fieldState }) => (
-        <Field label={<>{label}{required && <span className="text-muted-foreground"> *</span>}</>} hint={hint} error={fieldState.error?.message}>
-          <ScaleInput value={field.value} onChange={field.onChange} invalid={!!fieldState.error} low={low} high={high} label={typeof label === "string" ? label : undefined} />
-        </Field>
+        <div className="min-w-0 space-y-1.5">
+          <div className="flex items-baseline justify-between gap-3">
+            <span className="text-sm font-medium">{label}{required && <span className="text-muted-foreground"> *</span>}</span>
+            <span className="inline-flex shrink-0 items-baseline gap-2">
+              {field.value != null && <button type="button" onClick={() => field.onChange(null)} className="text-[11px] text-muted-foreground hover:text-foreground hover:underline">clear</button>}
+              <span className={cn("text-sm tabular", field.value == null ? "text-muted-foreground" : "font-semibold")}>{field.value == null ? "—" : `${field.value}/10`}</span>
+            </span>
+          </div>
+          <ScaleInput value={field.value} onChange={field.onChange} invalid={!!fieldState.error} low={low} high={high} anchors={low !== undefined || high !== undefined} label={typeof label === "string" ? label : undefined} />
+          {hint && !fieldState.error && <p className="text-xs text-muted-foreground">{hint}</p>}
+          {fieldState.error && <p role="alert" className="text-xs text-destructive">{fieldState.error.message}</p>}
+        </div>
       )}
     />
   );
@@ -196,22 +224,26 @@ export function NumberField<T extends FieldValues>({ control, name, label, hint,
 
 export function SwitchRow({ checked, onChange, label, hint }: { checked: boolean; onChange: (v: boolean) => void; label: React.ReactNode; hint?: React.ReactNode }) {
   return (
-    <label className="flex cursor-pointer items-start justify-between gap-4 py-1.5">
+    <label className="flex cursor-pointer items-center justify-between gap-4 rounded-lg py-1.5">
       <span>
         <span className="block text-sm">{label}</span>
         {hint && <span className="block text-xs text-muted-foreground">{hint}</span>}
       </span>
-      <input type="checkbox" className="mt-1 size-4 accent-[color:var(--primary)]" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <span className="relative inline-flex shrink-0 items-center">
+        <input type="checkbox" role="switch" className="peer sr-only" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+        <span aria-hidden className="h-5 w-9 rounded-full bg-input transition-colors peer-checked:bg-primary peer-focus-visible:ring-2 peer-focus-visible:ring-ring" />
+        <span aria-hidden className="absolute left-0.5 size-4 rounded-full bg-card shadow transition-transform peer-checked:translate-x-4" />
+      </span>
     </label>
   );
 }
 
 export function FormSection({ title, description, children }: { title: string; description?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <fieldset className="space-y-4 rounded-xl border bg-card p-4 sm:p-5">
+    <fieldset className="space-y-4 rounded-xl border bg-card p-4 shadow-card sm:p-5">
       <legend className="sr-only">{title}</legend>
       <div className="space-y-0.5">
-        <h2 className="font-medium">{title}</h2>
+        <h2 className="font-semibold tracking-tight">{title}</h2>
         {description && <p className="text-sm text-muted-foreground">{description}</p>}
       </div>
       {children}

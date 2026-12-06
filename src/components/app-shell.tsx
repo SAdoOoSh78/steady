@@ -163,11 +163,11 @@ export function AppShell({ children, tz, infoPanel }: { children: React.ReactNod
 
       {/* Mobile bottom navigation */}
       <nav aria-label="Quick" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 items-center border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
-        {NAV.filter((n) => MOBILE_PRIMARY.includes(n.href)).map(({ href, label, icon: Icon }) => (
+        {NAV.filter((n) => MOBILE_PRIMARY.includes(n.href)).map(({ href, icon: Icon }) => (
           <Link key={href} href={href} aria-current={isActive(path, href) ? "page" : undefined}
             className={cn("flex flex-col items-center gap-1 py-2.5 text-[11px] text-muted-foreground", isActive(path, href) && "text-foreground")}>
             <Icon className="size-5" aria-hidden />
-            {label.split(" ").at(-1)}
+            {href === "/dashboard" ? "Home" : "Planner"}
           </Link>
         ))}
         <div className="flex justify-center"><QuickAdd variant="fab" tz={tz} /></div>
