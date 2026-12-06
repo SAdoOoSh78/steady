@@ -2,7 +2,7 @@
 
 import { formatDate, formatMinutes } from "./dates";
 import type { Report } from "./analytics/report";
-import { LEVELS } from "./analytics/severity";
+const h = (m: number) => `${(m / 60).toFixed(1)}h`;
 
 export interface ReportRow { section: string; measure: string; value: string; previous?: string }
 
@@ -47,12 +47,23 @@ export function reportRows(r: Report): ReportRow[] {
     { section: "12. Sleep", measure: "Average sleep", value: c.avgSleepMinutes == null ? "no data" : formatMinutes(c.avgSleepMinutes), previous: p.avgSleepMinutes == null ? "no data" : formatMinutes(p.avgSleepMinutes) },
     { section: "12. Sleep", measure: "Sleep quality", value: n(c.avgSleepQuality, 1, "/10"), previous: n(p.avgSleepQuality, 1, "/10") },
     { section: "12. Sleep", measure: "Days consumption delayed bedtime", value: String(c.delayedBedtimes), previous: String(p.delayedBedtimes) },
-    { section: "13. Monitoring level", measure: "Latest in period", value: c.monitoringLevel ? `Level ${c.monitoringLevel} (${LEVELS[c.monitoringLevel - 1].name}), ${formatDate(c.monitoringLevelDate!)}` : "none saved in period", previous: p.monitoringLevel ? `Level ${p.monitoringLevel}` : "none" },
+    ...(c.sleepNightsMeetingMinimum != null ? [{ section: "12. Sleep", measure: "Nights meeting minimum sleep", value: String(c.sleepNightsMeetingMinimum), previous: String(p.sleepNightsMeetingMinimum ?? "") }] : []),
+    { section: "13. Estimated profile", measure: "Latest saved estimate in period", value: c.estimatedCategory ? `${c.estimatedCategory} (${c.estimatedConfidence ?? "unknown"} confidence), ${formatDate(c.monitoringLevelDate!)}` : "none saved in period", previous: p.estimatedCategory ?? "none" },
+    ...(c.routine ? [
+      { section: "14. Schedule", measure: "Planned / completed time", value: `${h(c.routine.plannedMinutes)} / ${h(c.routine.completedMinutes)}`, previous: p.routine ? `${h(p.routine.plannedMinutes)} / ${h(p.routine.completedMinutes)}` : "no data" },
+      { section: "14. Schedule", measure: "Schedule adherence", value: c.routine.adherence == null ? "no recorded outcomes" : `${c.routine.adherence}%`, previous: p.routine?.adherence == null ? "no data" : `${p.routine.adherence}%` },
+      { section: "14. Schedule", measure: "Study planned / done (planner)", value: `${h(c.routine.studyPlanned)} / ${h(c.routine.studyDone)}`, previous: p.routine ? h(p.routine.studyDone) : "no data" },
+      { section: "14. Schedule", measure: "Work / exercise done (planner)", value: `${h(c.routine.workDone)} / ${h(c.routine.exerciseDone)}` },
+      { section: "14. Schedule", measure: "Time displaced by consumption", value: `${h(c.routine.displacedMinutes)} (${c.routine.displacedActivities} activities)`, previous: p.routine ? h(p.routine.displacedMinutes) : "no data" },
+      { section: "14. Schedule", measure: "Unavoidable changes / unrecorded blocks", value: `${c.routine.unavoidable} / ${c.routine.unrecorded}` },
+      { section: "15. Planned vs actual consumption", measure: "Planned (optional) / actual", value: `${h(c.routine.plannedConsumptionMinutes)} in ${c.routine.plannedSessions} planned / ${h(c.totalMinutes)} in ${c.sessions} recorded`, previous: p.routine ? `${h(p.routine.plannedConsumptionMinutes)} / ${h(p.totalMinutes)}` : "no data" },
+      { section: "15. Planned vs actual consumption", measure: "Sessions not on the plan", value: String(c.routine.unplannedSessions), previous: String(p.routine?.unplannedSessions ?? "") },
+    ] : [{ section: "14. Schedule", measure: "Planner", value: "no planner data in this period" }]),
     ...(c.goals.length
-      ? c.goals.map((g) => ({ section: "14. Goal performance", measure: g.title, value: `${g.met} of ${g.evaluated} kept${g.successRate != null ? ` (${g.successRate}%)` : ""}` }))
-      : [{ section: "14. Goal performance", measure: "Goals", value: "no goal evaluated in this period" }]),
+      ? c.goals.map((g) => ({ section: "16. Goal performance", measure: g.title, value: `${g.met} of ${g.evaluated} kept${g.successRate != null ? ` (${g.successRate}%)` : ""}` }))
+      : [{ section: "16. Goal performance", measure: "Goals", value: "no goal evaluated in this period" }]),
     ...r.changes.map((x) => ({
-      section: "15. Changes from previous period",
+      section: "17. Changes from previous period",
       measure: x.label,
       value: x.current == null || x.previous == null ? "no comparison" : `${x.current}${x.unit} vs ${x.previous}${x.unit} (${x.current - x.previous >= 0 ? "+" : ""}${(x.current - x.previous).toFixed(1)})`,
     })),
@@ -62,4 +73,4 @@ export function reportRows(r: Report): ReportRow[] {
 }
 
 export const REPORT_DISCLAIMER =
-  "Personal self-monitoring report. Monitoring levels and scores are not clinical measures and do not diagnose any condition. Correlations in your records are not proof of cause.";
+  "Personal self-monitoring report. Estimated categories and scores are not clinical measures and do not diagnose any condition. Missing check-ins are never counted as zero. Correlations in your records are not proof of cause.";

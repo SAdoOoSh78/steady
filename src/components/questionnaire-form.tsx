@@ -7,11 +7,13 @@ import { saveDependency, saveEmotional, saveFunctional, saveIdentity } from "@/a
 import { DEPENDENCY, EMOTIONAL, FUNCTIONAL, IDENTITY, type Questionnaire } from "@/lib/questionnaires";
 import { Button } from "@/components/ui/button";
 import { Field, FormSection, ScaleInput, TextArea, TextInput } from "@/components/form-controls";
+import { TemplatePicker } from "@/components/template-picker";
+import type { Template } from "@/lib/types";
 
 const CONFIG = {
   emotional: { q: EMOTIONAL, save: saveEmotional, back: "/attachment" },
   identity: { q: IDENTITY, save: saveIdentity, back: "/identity" },
-  dependency: { q: DEPENDENCY, save: saveDependency, back: "/identity" },
+  dependency: { q: DEPENDENCY, save: saveDependency, back: "/dependency" },
   functional: { q: FUNCTIONAL, save: null, back: "/impact" },
 } as const;
 
@@ -21,14 +23,32 @@ function required(q: Questionnaire, na: string[]) {
   return q.groups.filter((g) => !g.optional && !na.includes(g.id)).flatMap((g) => g.items.map((i) => i.id));
 }
 
-export function QuestionnaireForm({ kind, today }: { kind: QuestionnaireKind; today: string }) {
+export interface QuestionnaireInitial {
+  id: string;
+  date: string;
+  answers: Record<string, number>;
+  notApplicable?: string[];
+  notes?: string | null;
+}
+
+export function QuestionnaireForm({ kind, today, edit, previous, templates = [] }: {
+  kind: QuestionnaireKind;
+  today: string;
+  /** Correcting an earlier assessment: its scores are recomputed from the corrected answers. */
+  edit?: QuestionnaireInitial | null;
+  /** Answers of the latest assessment, offered as a starting point. */
+  previous?: Record<string, number> | null;
+  templates?: Template[];
+}) {
   const { q, save, back } = CONFIG[kind];
   const router = useRouter();
   const [pending, start] = useTransition();
-  const [date, setDate] = useState(today);
-  const [answers, setAnswers] = useState<Record<string, number | null>>({});
-  const [na, setNa] = useState<string[]>([]);
-  const [notes, setNotes] = useState("");
+  const [date, setDate] = useState(edit?.date ?? today);
+  const [answers, setAnswers] = useState<Record<string, number | null>>(edit?.answers ?? {});
+  const [na, setNa] = useState<string[]>(edit?.notApplicable ?? []);
+  const [notes, setNotes] = useState(edit?.notes ?? "");
+  const known = new Set(q.groups.flatMap((g) => g.items.map((i) => i.id)));
+  const loadAnswers = (a: Record<string, unknown>) => setAnswers(Object.fromEntries(Object.entries(a).filter(([k, v]) => known.has(k) && typeof v === "number")) as Record<string, number>);
   const [showErrors, setShowErrors] = useState(false);
 
   const req = required(q, na);
@@ -44,10 +64,10 @@ export function QuestionnaireForm({ kind, today }: { kind: QuestionnaireKind; to
     const clean = Object.fromEntries(Object.entries(answers).filter(([, v]) => v != null)) as Record<string, number>;
     start(async () => {
       const res = kind === "functional"
-        ? await saveFunctional({ assessment_date: date, answers: clean, notApplicable: na as ("education" | "work")[], notes: notes || null })
-        : await save!({ assessment_date: date, answers: clean });
+        ? await saveFunctional({ assessment_date: date, answers: clean, notApplicable: na as ("education" | "work")[], notes: notes || null }, edit?.id)
+        : await save!({ assessment_date: date, answers: clean }, edit?.id);
       if (!res.ok) return void toast.error(res.error);
-      toast.success("Assessment saved");
+      toast.success(edit ? "Assessment corrected; scores recalculated" : "Assessment saved");
       router.push(back);
     });
   };
@@ -55,6 +75,14 @@ export function QuestionnaireForm({ kind, today }: { kind: QuestionnaireKind; to
   return (
     <div className="space-y-5">
       <div className="rounded-xl border bg-card p-4 text-sm text-muted-foreground">{q.intro}</div>
+      {!edit && (
+        <TemplatePicker kind="assessment" templates={templates.filter((t) => t.payload.questionnaire === kind)}
+          onApply={(p) => loadAnswers((p.answers as Record<string, unknown>) ?? {})}
+          current={() => ({ questionnaire: kind, answers: Object.fromEntries(Object.entries(answers).filter(([, v]) => v != null)) })}
+          extra={previous ? <Button type="button" size="sm" variant="ghost" onClick={() => { loadAnswers(previous); toast.success("Your last answers are filled in — change whatever is different now"); }}>Start from my last answers</Button> : undefined}
+        />
+      )}
+      {edit && <div className="rounded-xl border border-dashed p-3 text-sm text-muted-foreground">Correcting the assessment of {edit.date}. Use this for mistakes; to record a change over time, save a new assessment instead so the history stays complete.</div>}
 
       <div className="flex flex-wrap items-end justify-between gap-3">
         <Field label="Assessment date" htmlFor="adate" className="w-48">
@@ -96,7 +124,7 @@ export function QuestionnaireForm({ kind, today }: { kind: QuestionnaireKind; to
       )}
 
       <div className="sticky bottom-20 z-10 flex items-center gap-3 rounded-xl border bg-background/95 p-3 backdrop-blur lg:bottom-4">
-        <Button onClick={submit} disabled={pending}>{pending ? "Saving…" : "Save assessment"}</Button>
+        <Button onClick={submit} disabled={pending}>{pending ? "Saving…" : edit ? "Save correction" : "Save assessment"}</Button>
         <Button variant="outline" onClick={() => router.push(back)}>Cancel</Button>
         <span className="ml-auto text-xs text-muted-foreground tabular">{answered}/{req.length}</span>
       </div>

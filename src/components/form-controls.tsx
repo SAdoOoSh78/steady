@@ -34,32 +34,41 @@ export function NativeSelect(props: React.SelectHTMLAttributes<HTMLSelectElement
 
 // ---------------------------------------------------------------------------
 
-/** 0–10 scale as eleven buttons. Starts unanswered (null); tap the selected value again to clear. */
-export function ScaleInput({ value, onChange, id, invalid, low = "Not at all", high = "Extremely", disabled }: { value: number | null | undefined; onChange: (v: number | null) => void; id?: string; invalid?: boolean; low?: string; high?: string; disabled?: boolean }) {
+/**
+ * 0–10 slider. Starts unanswered (null) — shown dimmed with "not answered" — so a missing
+ * answer is never confused with 0. Touching the slider sets a value; "Clear" unsets it.
+ */
+export function ScaleInput({ value, onChange, id, invalid, low = "Not at all", high = "Extremely", disabled, label }: { value: number | null | undefined; onChange: (v: number | null) => void; id?: string; invalid?: boolean; low?: string; high?: string; disabled?: boolean; label?: string }) {
+  const unset = value == null;
+  const commit = (e: React.SyntheticEvent<HTMLInputElement>) => onChange(Number(e.currentTarget.value));
   return (
     <div id={id}>
-      <div role="radiogroup" aria-invalid={invalid || undefined} className="grid grid-cols-11 gap-1">
-        {Array.from({ length: 11 }, (_, i) => (
-          <button
-            key={i}
-            type="button"
-            role="radio"
-            aria-checked={value === i}
-            disabled={disabled}
-            onClick={() => onChange(value === i ? null : i)}
-            className={cn(
-              "h-9 rounded-md border text-sm tabular transition-colors hover:bg-muted",
-              value === i && "border-primary bg-primary text-primary-foreground hover:bg-primary",
-              invalid && value == null && "border-destructive/60",
-            )}
-          >
-            {i}
-          </button>
-        ))}
+      <div className="flex items-center gap-3">
+        <input
+          type="range"
+          min={0}
+          max={10}
+          step={1}
+          disabled={disabled}
+          value={value ?? 5}
+          aria-label={label}
+          aria-valuetext={unset ? "not answered" : `${value} out of 10`}
+          aria-invalid={invalid || undefined}
+          onChange={commit}
+          onPointerUp={(e) => { if (unset) commit(e); }}
+          onKeyDown={(e) => { if (unset && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onChange(5); } }}
+          className={cn("scale-slider h-9 w-full cursor-pointer accent-[color:var(--primary)]", unset && "opacity-40", invalid && unset && "outline outline-1 outline-destructive/60 rounded")}
+        />
+        <span className={cn("w-16 shrink-0 text-right text-sm tabular", unset ? "text-muted-foreground" : "font-semibold")}>{unset ? "—" : `${value}/10`}</span>
       </div>
-      <div className="mt-1 flex justify-between text-[11px] text-muted-foreground">
+      <div className="mt-0.5 flex justify-between text-[11px] text-muted-foreground" aria-hidden>
+        {Array.from({ length: 11 }, (_, i) => <span key={i} className="w-3 text-center tabular">{i}</span>)}
+      </div>
+      <div className="mt-0.5 flex items-center justify-between text-[11px] text-muted-foreground">
         <span>{low}</span>
-        <span>{value == null ? "not answered" : ""}</span>
+        {unset ? <span>not answered — move the slider</span> : (
+          <button type="button" className="underline-offset-2 hover:underline" onClick={() => onChange(null)} disabled={disabled}>Clear</button>
+        )}
         <span>{high}</span>
       </div>
     </div>
@@ -73,7 +82,7 @@ export function ScaleField<T extends FieldValues>({ control, name, label, hint, 
       name={name}
       render={({ field, fieldState }) => (
         <Field label={<>{label}{required && <span className="text-muted-foreground"> *</span>}</>} hint={hint} error={fieldState.error?.message}>
-          <ScaleInput value={field.value} onChange={field.onChange} invalid={!!fieldState.error} low={low} high={high} />
+          <ScaleInput value={field.value} onChange={field.onChange} invalid={!!fieldState.error} low={low} high={high} label={typeof label === "string" ? label : undefined} />
         </Field>
       )}
     />
@@ -207,5 +216,30 @@ export function FormSection({ title, description, children }: { title: string; d
       </div>
       {children}
     </fieldset>
+  );
+}
+
+/** "More details" disclosure for quick forms: essentials first, advanced fields on request. */
+export function MoreFields({ children, label = "More details", defaultOpen = false }: { children: React.ReactNode; label?: string; defaultOpen?: boolean }) {
+  return (
+    <details className="group rounded-xl border bg-card" open={defaultOpen}>
+      <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-sm font-medium select-none">
+        {label}
+        <span className="text-xs text-muted-foreground group-open:hidden">optional</span>
+      </summary>
+      <div className="space-y-5 border-t p-4">{children}</div>
+    </details>
+  );
+}
+
+/** Small "?" tooltip for unfamiliar measurements. */
+export function Help({ children }: { children: React.ReactNode }) {
+  return (
+    <span className="group relative ml-1 inline-flex align-middle">
+      <span tabIndex={0} aria-label="Explanation" className="inline-flex size-4 cursor-help items-center justify-center rounded-full border text-[10px] text-muted-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring">?</span>
+      <span role="tooltip" className="pointer-events-none invisible absolute bottom-full left-1/2 z-50 mb-1.5 w-64 -translate-x-1/2 rounded-md border bg-popover px-2.5 py-1.5 text-xs font-normal text-popover-foreground opacity-0 shadow-md transition-opacity group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100">
+        {children}
+      </span>
+    </span>
   );
 }

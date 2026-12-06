@@ -1,6 +1,10 @@
 # Steady
 
-A private behavioural monitoring app. It tracks consumption, sessions, urges, intrusive thoughts, emotional and identity attachment, psychological reliance, self-regulation and everyday functioning over time.
+A private behavioural monitoring and routine-management app. It tracks consumption, sessions, urges, intrusive thoughts, emotional and identity attachment, psychological dependency, loss of control and everyday functioning over time. It combines three systems:
+
+- **Monitoring:** records consumption and its psychological dimensions.
+- **Estimated assessment:** 14 dimensions, five descriptive categories, a confidence level and a written explanation.
+- **Daily and weekly planner:** recurring activities, drag and drop, protected sleep, optional planned sessions, and planned-versus-actual analysis.
 
 It is a personal self-monitoring tool. It does not diagnose anything. All scoring formulas are in [docs/FORMULAS.md](docs/FORMULAS.md).
 
@@ -11,7 +15,8 @@ It is a personal self-monitoring tool. It does not diagnose anything. All scorin
 | App | Next.js 16 static export (App Router, client-side data loading), React 19, TypeScript |
 | Hosting | GitHub Pages, deployed by GitHub Actions on every push to `main` |
 | UI | Tailwind CSS 4 and shadcn/ui (Base UI) |
-| Charts | Recharts |
+| Charts | Recharts (hover, click-through to records, range brush, series toggles, day/week/month switch) |
+| Planner | FullCalendar 6 (MIT core: time grid, day grid, list, drag and drop, resizing) |
 | Forms and validation | React Hook Form and Zod; the database also enforces its own constraints |
 | Dates | date-fns and @date-fns/tz (everything is computed in your configured timezone) |
 | Data and auth | Supabase: Postgres, Auth, Row Level Security on every table |
@@ -37,7 +42,11 @@ GitHub Pages only serves static files, so:
    npm install
    ```
 
-2. **Create the database.** In the Supabase dashboard, open SQL Editor, paste `supabase/migrations/20261205000100_init.sql` and run it (or `supabase db push` if the project is linked). All tables are prefixed `st_` so they can share a Supabase project with other apps.
+2. **Create the database.** In the Supabase dashboard, open SQL Editor and run, in order:
+   - `supabase/migrations/20261205000100_init.sql`
+   - `supabase/migrations/20261206000100_planner_and_assessment_v2.sql`
+
+   If the Supabase project is linked, `supabase db push` does the same. All tables are prefixed `st_`, so they can share a Supabase project with other apps. The second migration only adds columns and tables, so existing data is kept.
 
 3. **Set environment variables.** Copy `.env.example` to `.env.local` and fill in `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (Supabase: Settings > API). The publishable key is public; Row Level Security protects the data.
 
@@ -83,16 +92,21 @@ The workflow uses the Supabase URL and publishable key written in it. To point a
 
 ```
 src/app/(auth)          sign-in / sign-up
-src/app/(app)           the 11 sections: dashboard, sessions, checkin, urges,
-                        attachment, identity, impact, assessment, progress, reports, settings
+src/app/(app)           the 15 sections: dashboard, sessions, checkin, urges, attachment,
+                        identity, dependency, control, impact, assessment, progress
+                        (trends, routine analytics, goals, tools), planner (day, week,
+                        recurring, categories, setup), reports, settings (incl. templates)
 src/app/actions         saving and deleting (run in the browser under RLS)
 src/app/auth/callback   email confirmation links
 src/components/client-page.tsx   loads each page's data in the browser
 src/lib/analytics       pure, tested calculation engine (see docs/FORMULAS.md)
+src/lib/planner         recurrence expansion, conflict checks, planned-vs-actual summaries
+src/components/planner  the interactive calendar, activity editor and summaries
 src/lib/data.ts         data access (Supabase, as the signed-in user)
 src/lib/downloads.ts    JSON / CSV / PDF exports built in the browser
 src/lib/validation.ts   Zod schemas
-supabase/migrations     database schema, RLS policies, data-management functions
+supabase/migrations     database schema (two migrations, apply both in order), RLS policies,
+                        data-management functions
 supabase/functions      steady-ai Edge Function (AI analysis)
 .github/workflows       GitHub Pages deployment
 ```

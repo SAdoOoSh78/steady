@@ -2,9 +2,9 @@
 
 import { ClientPage } from "@/components/client-page";
 import { Plus } from "lucide-react";
-import { getDependency, getIdentity } from "@/lib/data";
+import { getControlAssessments, getIdentity, getSessions } from "@/lib/data";
 import { formatDate } from "@/lib/dates";
-import { DEPENDENCY, IDENTITY } from "@/lib/questionnaires";
+import { IDENTITY } from "@/lib/questionnaires";
 import { assessmentSeries } from "@/lib/analytics/series";
 import { SERIES } from "@/lib/domain";
 import { Meter, TimeChart } from "@/components/charts";
@@ -12,31 +12,24 @@ import { AssessmentHistory } from "@/components/assessment-history";
 import { Change, EmptyState, HowCalculated, LinkButton, NOT_CLINICAL, Notice, PageHeader, Section } from "@/components/page";
 
 async function load() {
-  const [identity, dependency] = await Promise.all([getIdentity(), getDependency()]);
+  const [identity, sessions, controls] = await Promise.all([getIdentity(), getSessions(), getControlAssessments()]);
   const [id, idPrev] = identity;
-  const [dep, depPrev] = dependency;
+  const control = controls[0] ?? null;
   const idItems = IDENTITY.groups[0].items;
   const distinctions = IDENTITY.groups[1].items;
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Identity & dependency"
-        description="Two separate trackers: how connected femdom is to your self-image, and how much you rely on it psychologically."
-        actions={
-          <>
-            <LinkButton href="/identity/new"><Plus aria-hidden /> Identity</LinkButton>
-            <LinkButton href="/identity/dependency/new" variant="outline"><Plus aria-hidden /> Dependency</LinkButton>
-          </>
-        }
+        title="Identity attachment"
+        description="How closely femdom is connected to your self-image — kept separate from sexual interest, community belonging and behavioural control."
+        actions={<LinkButton href="/identity/new"><Plus aria-hidden /> New assessment</LinkButton>}
       />
       <Notice>
         {NOT_CLINICAL} Having a sexual interest, identifying with a community or fantasy, and finding consumption hard to control are different things,
         and they are recorded separately. A high identity score describes how things feel now. It does not prove a permanent or fixed identity.
       </Notice>
 
-      {/* ---------------- Identity ---------------- */}
-      <h2 className="text-lg font-semibold">Identity attachment</h2>
       {!id ? (
         <EmptyState title="No identity assessment yet" action={<LinkButton href="/identity/new">Start assessment</LinkButton>} />
       ) : (
@@ -69,9 +62,25 @@ async function load() {
               </ul>
             </Section>
           </div>
-          <Section title="Kept separate from the identity score">
-            <div className="grid gap-4 sm:grid-cols-3">
-              {distinctions.map((q) => <Meter key={q.id} label={q.text} value={id.answers_json[q.id] ?? null} max={10} />)}
+          <Section title="Four different things, kept apart" description="None of these is combined with the others, and none of them alone is a problem or a disorder.">
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="space-y-2 rounded-lg border p-3">
+                <div className="text-sm font-medium">Sexual interest</div>
+                <Meter label={distinctions[0].text} value={id.answers_json[distinctions[0].id] ?? null} max={10} />
+              </div>
+              <div className="space-y-2 rounded-lg border p-3">
+                <div className="text-sm font-medium">Community / fantasy belonging</div>
+                <Meter label={distinctions[1].text} value={id.answers_json[distinctions[1].id] ?? null} max={10} />
+              </div>
+              <div className="space-y-2 rounded-lg border p-3">
+                <div className="text-sm font-medium">Identity</div>
+                <Meter label="Identity attachment score" value={Number(id.identity_attachment_score)} max={10} />
+              </div>
+              <div className="space-y-2 rounded-lg border p-3">
+                <div className="text-sm font-medium">Behavioural control</div>
+                <Meter label={distinctions[2].text} value={id.answers_json[distinctions[2].id] ?? null} max={10} />
+                <p className="text-xs text-muted-foreground">{control?.control_score != null ? `Latest control snapshot: ${Number(control.control_score).toFixed(0)}/100 (higher = more control).` : `${sessions.length} sessions recorded; see Loss of control.`}</p>
+              </div>
             </div>
           </Section>
           <TimeChart
@@ -87,43 +96,10 @@ async function load() {
           columns={[{ label: "Score", get: (r) => r.identity_attachment_score }, { label: "Association", get: (r) => r.identity_association_score }, { label: "Belonging", get: (r) => r.belonging_score }, { label: "Loss concern", get: (r) => r.identity_loss_concern }]} />
       </Section>
 
-      {/* ---------------- Dependency ---------------- */}
-      <h2 className="pt-4 text-lg font-semibold">Dependency and psychological reliance</h2>
-      {!dep ? (
-        <EmptyState title="No dependency assessment yet" action={<LinkButton href="/identity/dependency/new">Start assessment</LinkButton>} />
-      ) : (
-        <>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {([
-              ["Preoccupation", dep.preoccupation_score, depPrev?.preoccupation_score],
-              ["Emotional reliance", dep.emotional_reliance_score, depPrev?.emotional_reliance_score],
-              ["Reward comparison", dep.reward_comparison_score, depPrev?.reward_comparison_score],
-              ["Perceived need", dep.perceived_need_score, depPrev?.perceived_need_score],
-            ] as const).map(([label, v, p]) => (
-              <div key={label} className="rounded-xl border bg-card p-4">
-                <div className="text-xs font-medium text-muted-foreground">{label}</div>
-                <div className="mt-1 text-2xl font-semibold tabular">{Number(v).toFixed(1)}<span className="text-sm text-muted-foreground"> / 10</span></div>
-                <Change current={Number(v)} previous={p == null ? null : Number(p)} goodWhen={label === "Preoccupation" ? "lower" : "neutral"} />
-              </div>
-            ))}
-          </div>
-          <p className="text-xs text-muted-foreground">Latest assessment: {formatDate(dep.assessment_date)}. These four are reported separately and are not combined into one diagnosis. Each is the average of its four questions.</p>
-          <TimeChart
-            title="Dependency dimensions over time" description="One point per assessment."
-            data={assessmentSeries(dependency, { preoccupation: (r) => r.preoccupation_score, reliance: (r) => r.emotional_reliance_score, reward: (r) => r.reward_comparison_score, need: (r) => r.perceived_need_score })}
-            series={[{ key: "preoccupation", label: "Preoccupation", color: SERIES[1] }, { key: "reliance", label: "Emotional reliance", color: SERIES[2] }, { key: "reward", label: "Reward comparison", color: SERIES[3] }, { key: "need", label: "Perceived need", color: SERIES[4] }]}
-            yMax={10} xLabel="Assessment"
-          />
-        </>
-      )}
-      <Section title="Dependency history">
-        <AssessmentHistory kind="dependency" rows={dependency} questionnaire={DEPENDENCY} getAnswers={(r) => r.answers_json}
-          columns={[{ label: "Preoccupation", get: (r) => r.preoccupation_score }, { label: "Reliance", get: (r) => r.emotional_reliance_score }, { label: "Reward", get: (r) => r.reward_comparison_score }, { label: "Need", get: (r) => r.perceived_need_score }]} />
-      </Section>
     </div>
   );
 }
 
 export default function Page() {
-  return <ClientPage load={load} title={"Identity & dependency"} />;
+  return <ClientPage load={load} title={"Identity attachment"} />;
 }

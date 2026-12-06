@@ -18,17 +18,27 @@ function refresh() {
 }
 
 // ---------------------------------------------------------------------------
-export async function saveSession(id: string | null, input: SessionInput): Promise<ActionResult<{ id: string }>> {
+/**
+ * Saves a session. When `activityId` is given (recording a planned session from the planner),
+ * the planned block is linked to this record instead of duplicating the data.
+ */
+export async function saveSession(id: string | null, input: SessionInput, activityId?: string | null): Promise<ActionResult<{ id: string }>> {
   try {
     const v = cleanStrings(sessionSchema.parse(input));
     const row = { ...v, orgasm_count: v.orgasm ? v.orgasm_count : null, motivation_other: v.motivations.includes("other") ? v.motivation_other : null };
     const { supabase } = await getUser();
     const res = id
-      ? await supabase.from("st_sessions").update(row).eq("id", uuid.parse(id)).select("id").single()
-      : await supabase.from("st_sessions").insert(row).select("id").single();
+      ? await supabase.from("st_sessions").update(row).eq("id", uuid.parse(id)).select("id, duration_minutes").single()
+      : await supabase.from("st_sessions").insert(row).select("id, duration_minutes").single();
     if (res.error) throw new Error(res.error.message);
+    const sessionId = res.data.id as string;
+    // Keep a linked planned block's actual duration in step with the recorded session.
+    const link = activityId
+      ? await supabase.from("st_activities").update({ related_session_id: sessionId, status: "completed", actual_duration: res.data.duration_minutes }).eq("id", uuid.parse(activityId))
+      : await supabase.from("st_activities").update({ actual_duration: res.data.duration_minutes }).eq("related_session_id", sessionId);
+    if (link.error) throw new Error(link.error.message);
     refresh();
-    return ok({ id: res.data.id as string });
+    return ok({ id: sessionId });
   } catch (e) {
     return fail(e);
   }
@@ -141,9 +151,10 @@ const DELETABLE = {
   dependency: "st_dependency_assessments",
   functional: "st_functional_impact",
   control: "st_control_assessments",
+  severity: "st_severity_assessments",
 } as const;
 
-/** Deletes one of the user's own records. Self-assessment history is intentionally not deletable here. */
+/** Deletes one of the user's own records (each delete is confirmed in the interface). */
 export async function deleteRecord(kind: keyof typeof DELETABLE, id: string): Promise<ActionResult<undefined>> {
   try {
     const table = DELETABLE[kind];

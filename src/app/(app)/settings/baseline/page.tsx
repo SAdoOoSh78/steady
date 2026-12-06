@@ -12,7 +12,7 @@ async function load() {
   return (
     <div className="space-y-6">
       <PageHeader title="Historical baseline" description="What you reported about an earlier period. Edit freely." />
-      <Notice>These are historical, self-reported values. They are never treated as current measurements and never used in any score, chart or monitoring level.</Notice>
+      <Notice>These are historical, self-reported values. They are never treated as current measurements and never used in any score, chart or estimated assessment.</Notice>
       {(Object.keys(TITLES) as (keyof typeof TITLES)[]).map((c) => (
         <Section key={c} title={TITLES[c]}>
           <div className="divide-y">

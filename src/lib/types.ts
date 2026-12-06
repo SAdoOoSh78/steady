@@ -21,7 +21,7 @@ export interface AppSettings {
   minObservedDays: number;
   /** Questionnaires older than this are not used for the self-assessment. */
   questionnaireMaxAgeDays: number;
-  /** Minimum number of the 8 dimensions that must have data. */
+  /** Minimum number of the 14 dimensions that must have data. */
   minDimensions: number;
   /** Minimum days between two level changes. */
   minDaysBetweenLevelChanges: number;
@@ -40,7 +40,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   minCheckins: 7,
   minObservedDays: 14,
   questionnaireMaxAgeDays: 45,
-  minDimensions: 6,
+  minDimensions: 8,
   minDaysBetweenLevelChanges: 14,
   levelHysteresis: 3,
   consumptionCeilingMinutes: 240,
@@ -97,6 +97,8 @@ export interface Session {
   sacrificed_sleep: boolean;
   postponed_study_work: boolean;
   broke_commitment: boolean;
+  max_duration: number | null;
+  limit_reflection: string | null;
   notes: string | null;
   created_at: string;
   updated_at: string;
@@ -123,6 +125,12 @@ export interface DailyCheckin {
   thought_redirect_difficulty: number | null;
   thought_next_session_minutes: number | null;
   thoughts_interrupted: boolean | null;
+  thought_duration_minutes: number | null;
+  thought_interference: number | null;
+  concentration: number | null;
+  fatigue: number | null;
+  consumption_distress: number | null;
+  household_minutes: number | null;
   happiness: number | null;
   sadness: number | null;
   loneliness: number | null;
@@ -226,6 +234,9 @@ export interface ControlAssessment {
   difficulty_stopping: number | null;
   unsuccessful_control_attempts: number;
   commitments_broken: number;
+  reduction_attempts: number;
+  returned_after_attempt: number;
+  formula_version: string;
   control_score: number | null;
   answers_json: Record<string, unknown>;
   created_at: string;
@@ -264,7 +275,33 @@ export interface SeverityAssessment {
   level_change_reason: string;
   observations: string[];
   answers_json: Record<string, unknown>;
+  formula_version: string;
+  dimension_scores: Record<string, number | null>;
+  category: SeverityCategory | null;
+  confidence: "low" | "moderate" | "high" | null;
+  confidence_score: number | null;
+  report_json: Partial<AssessmentReport>;
   created_at: string;
+}
+
+export type SeverityCategory = "minimal" | "mild" | "moderate" | "high" | "very_high";
+
+export interface ReportPoint {
+  dimension?: string;
+  text: string;
+  evidence?: string;
+}
+
+/** Stored with each estimated assessment so the explanation is preserved exactly as generated. */
+export interface AssessmentReport {
+  summary: string;
+  warnings: ReportPoint[];
+  protective: ReportPoint[];
+  changes: { dimension: string; label: string; previous: number | null; current: number | null; direction: "improving" | "worsening" | "stable" | "higher" | "lower" | "unknown" }[];
+  evidence: string[];
+  missing: string[];
+  nextSteps: string[];
+  overallTrend: string | null;
 }
 
 export type GoalType =
@@ -274,7 +311,8 @@ export type GoalType =
   | "weekly_days"
   | "non_consumption_days"
   | "sleep_protection"
-  | "protected_commitment";
+  | "protected_commitment"
+  | "break_period";
 
 export interface Goal {
   id: string;
@@ -288,7 +326,7 @@ export interface Goal {
   created_at: string;
 }
 
-export type ReminderType = "daily_checkin" | "record_session" | "review_limit" | "protect_bedtime" | "weekly_assessment";
+export type ReminderType = "daily_checkin" | "record_session" | "review_limit" | "protect_bedtime" | "weekly_assessment" | "daily_reflection" | "weekly_review";
 
 export interface Reminder {
   id: string;
@@ -317,5 +355,150 @@ export interface AiAnalysis {
   period: string;
   response: string;
   model: string;
+  created_at: string;
+}
+
+// ---------------------------------------------------------------------------
+// Planner, preferences and templates
+// ---------------------------------------------------------------------------
+
+export type GoalMode = "track_only" | "reduce_gradually" | "controlled_limit" | "non_consumption_days" | "temporary_break" | "abstinence";
+
+export interface UserPreferences {
+  user_id: string;
+  goal_mode: GoalMode;
+  target_bedtime: string;
+  target_wake: string;
+  min_sleep_minutes: number;
+  preferred_sleep_minutes: number;
+  focus_start: string;
+  focus_end: string;
+  weekly_study_target_minutes: number | null;
+  weekly_work_target_minutes: number | null;
+  weekly_household_target_minutes: number | null;
+  weekly_exercise_target_minutes: number | null;
+  default_intended_minutes: number | null;
+  default_max_minutes: number | null;
+  planner_day_start: string;
+  planner_day_end_hour: number;
+  discreet_reminders: boolean;
+  info_panel: boolean;
+  dashboard_hidden: string[];
+  routine_setup_done: boolean;
+}
+
+export type CategoryGroup = "education" | "work" | "health" | "sleep" | "development" | "responsibilities" | "social" | "femdom" | "free_time" | "other";
+
+export interface ActivityCategory {
+  id: string;
+  name: string;
+  group_key: CategoryGroup;
+  color: string;
+  weekly_target_minutes: number | null;
+  protected: boolean;
+  sort_order: number;
+  updated_at?: string;
+}
+
+export type ActivityKind = "regular" | "femdom_planned" | "femdom_reflection" | "non_consumption";
+export type ActivityStatus = "planned" | "in_progress" | "completed" | "partial" | "skipped" | "rescheduled";
+export type Priority = "low" | "normal" | "high" | "critical";
+export type DeviationReason = "unavoidable" | "consumption" | "choice" | "other";
+
+export interface ActivityReminders {
+  /** Minutes before the start. */
+  pre?: number | null;
+  /** At the intended end time. */
+  intendedStop?: boolean;
+  /** At start + maximum duration. */
+  finalStop?: boolean;
+  /** Minutes after the intended end, to record the post-session check-in. */
+  post?: number | null;
+}
+
+export interface Activity {
+  id: string;
+  title: string;
+  category_id: string | null;
+  kind: ActivityKind;
+  start_datetime: string;
+  end_datetime: string;
+  planned_duration: number;
+  actual_duration: number | null;
+  priority: Priority;
+  status: ActivityStatus;
+  description: string | null;
+  notes: string | null;
+  recurrence_rule_id: string | null;
+  occurrence_date: string | null;
+  is_exception: boolean;
+  hidden: boolean;
+  unplanned: boolean;
+  deviation_reason: DeviationReason | null;
+  max_duration: number | null;
+  reminders: ActivityReminders;
+  related_session_id: string | null;
+  rescheduled_from: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export type RecurrenceType = "daily" | "weekdays" | "weekends" | "weekly" | "interval";
+
+export interface RecurringRule {
+  id: string;
+  recurrence_type: RecurrenceType;
+  weekdays: number[];
+  start_date: string;
+  end_date: string | null;
+  interval: number;
+  timezone: string;
+  enabled: boolean;
+  title: string;
+  category_id: string | null;
+  kind: ActivityKind;
+  start_time: string;
+  end_time: string;
+  priority: Priority;
+  description: string | null;
+  max_duration: number | null;
+  reminders: ActivityReminders;
+  exception_dates: string[];
+  created_at: string;
+}
+
+export type InterferenceAnswer = "no" | "somewhat" | "yes";
+
+export interface DailyScheduleSummary {
+  id: string;
+  summary_date: string;
+  went_well: string | null;
+  postponed: string | null;
+  femdom_interfered: InterferenceAnswer | null;
+  followed_limits: "yes" | "partly" | "no" | "no_limit" | null;
+  change_tomorrow: string | null;
+  snapshot: Record<string, unknown>;
+  updated_at: string;
+}
+
+export interface WeeklyScheduleSummary {
+  id: string;
+  week_start: string;
+  went_well: string | null;
+  challenges: string | null;
+  femdom_interfered: InterferenceAnswer | null;
+  next_week_focus: string | null;
+  snapshot: Record<string, unknown>;
+  updated_at: string;
+}
+
+export type TemplateKind = "session" | "checkin" | "assessment" | "activity" | "goal";
+
+export interface Template {
+  id: string;
+  kind: TemplateKind;
+  name: string;
+  payload: Record<string, unknown>;
+  sort_order: number;
   created_at: string;
 }

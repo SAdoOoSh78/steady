@@ -167,3 +167,46 @@
 @layer utilities {
   .tabular { font-variant-numeric: tabular-nums; }
 }
+
+/* ---------------------------------------------------------------------------
+   Planner (FullCalendar) — follows the app tokens in light and dark mode
+   --------------------------------------------------------------------------- */
+.planner .fc {
+  --fc-border-color: var(--border);
+  --fc-page-bg-color: var(--card);
+  --fc-neutral-bg-color: var(--muted);
+  --fc-neutral-text-color: var(--muted-foreground);
+  --fc-today-bg-color: color-mix(in oklab, var(--primary) 5%, transparent);
+  --fc-now-indicator-color: var(--status-critical);
+  --fc-highlight-color: color-mix(in oklab, var(--primary) 16%, transparent);
+  --fc-list-event-hover-bg-color: var(--muted);
+  --fc-event-border-color: transparent;
+  --fc-small-font-size: 0.72rem;
+  font-size: 0.8rem;
+  color: var(--foreground);
+}
+.planner .fc .fc-timegrid-slot { height: 1.6rem; }
+.planner .fc .fc-timegrid-slot-label,
+.planner .fc .fc-col-header-cell-cushion,
+.planner .fc .fc-daygrid-day-number { color: var(--muted-foreground); font-weight: 500; }
+.planner .fc .fc-col-header-cell-cushion { padding: 6px 2px; }
+.planner .fc .fc-timegrid-slot-minor { border-top-style: dotted; }
+.planner .fc-event.st-event {
+  background: color-mix(in oklab, var(--ev) 16%, var(--card));
+  border-left: 3px solid var(--ev);
+  border-radius: 6px;
+  color: var(--foreground);
+  box-shadow: none;
+}
+.planner .fc-event.st-event.st-femdom { border-left-style: dashed; }
+.planner .fc-event.st-event.st-done { opacity: 0.72; }
+.planner .fc-event.st-event.st-skipped { opacity: 0.45; text-decoration: line-through; }
+.planner .fc-event.st-event.st-session {
+  background: repeating-linear-gradient(135deg, color-mix(in oklab, var(--ev) 22%, var(--card)) 0 6px, color-mix(in oklab, var(--ev) 10%, var(--card)) 6px 12px);
+  border-left-style: solid;
+}
+.planner .fc-event.st-event.st-conflict { outline: 2px solid var(--status-warning); outline-offset: -1px; }
+.planner .fc-bg-event.st-sleep-window { background: color-mix(in oklab, var(--muted-foreground) 9%, transparent); opacity: 1; }
+.planner .fc-bg-event.st-focus-window { background: color-mix(in oklab, var(--series-1) 7%, transparent); opacity: 1; }
+.planner .fc .fc-list-event-dot { border-color: var(--ev, var(--primary)); }
+.planner .fc-event.st-event .fc-event-main { color: var(--foreground); padding: 1px 3px; }

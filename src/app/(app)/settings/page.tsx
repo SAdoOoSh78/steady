@@ -2,28 +2,33 @@
 
 import { ClientPage } from "@/components/client-page";
 import { DownloadButton } from "@/components/download-button";
-import { getContext, getReminders } from "@/lib/data";
+import { getContext, getPreferences, getReminders } from "@/lib/data";
 import { formatTimestamp } from "@/lib/dates";
 import { buttonVariants } from "@/components/ui/button";
 import { LinkButton, PageHeader, Section } from "@/components/page";
 import { signOut } from "@/app/actions/auth";
 import { DeleteAllData, RemindersForm, SettingsForm } from "./settings-client";
+import { DiscreetToggle } from "./discreet";
 
 async function load() {
   const { profile, settings, user, tz } = await getContext();
-  const reminders = await getReminders();
+  const [reminders, prefs] = await Promise.all([getReminders(), getPreferences()]);
   return (
     <div className="space-y-6">
       <PageHeader title="Settings & data management" />
       <SettingsForm initial={{ timezone: profile.timezone, preferred_theme: profile.preferred_theme, ...settings }} />
 
-      <Section title="Reminders" description="Optional, discreet and fully customisable.">
+      <Section title="Reminders" description="Optional, discreet and fully customisable. They appear while the app is open (as a notification if you allow it).">
+        <DiscreetToggle initial={prefs.discreet_reminders} />
         <RemindersForm reminders={reminders} />
       </Section>
 
-      <Section title="Goals and baseline">
+      <Section title="Goals, routine, templates and baseline">
         <div className="flex flex-wrap gap-2">
-          <LinkButton href="/progress/goals" variant="outline">Personal goals</LinkButton>
+          <LinkButton href="/progress/goals" variant="outline">Goals and goal mode</LinkButton>
+          <LinkButton href="/planner/setup" variant="outline">Routine, sleep and targets</LinkButton>
+          <LinkButton href="/planner/categories" variant="outline">Activity categories</LinkButton>
+          <LinkButton href="/settings/templates" variant="outline">Templates</LinkButton>
           <LinkButton href="/settings/baseline" variant="outline">Historical baseline</LinkButton>
         </div>
       </Section>
@@ -33,6 +38,8 @@ async function load() {
           <DownloadButton kind="export" format="json">Full export (JSON)</DownloadButton>
           <DownloadButton kind="export" format="sessions-csv">Sessions (CSV)</DownloadButton>
           <DownloadButton kind="export" format="checkins-csv">Check-ins (CSV)</DownloadButton>
+          <DownloadButton kind="export" format="activities-csv">Schedule (CSV)</DownloadButton>
+          <DownloadButton kind="export" format="urges-csv">Urges (CSV)</DownloadButton>
         </div>
       </Section>
 

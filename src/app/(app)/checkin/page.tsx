@@ -3,19 +3,35 @@
 import { ClientPage, type PageArgs } from "@/components/client-page";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { getCheckin, getCheckins, getContext, getSessions } from "@/lib/data";
+import { getActivities, getCategories, getCheckin, getCheckins, getContext, getPreferences, getSessions, getTemplates } from "@/lib/data";
+import { fromWall } from "@/lib/planner/recurrence";
+import { summariseDay } from "@/lib/planner/summary";
 import { addDays, formatDate, isISODate, shortTime } from "@/lib/dates";
 import { deleteCheckin } from "@/app/actions/records";
 import type { CheckinInput } from "@/lib/validation";
 import { DeleteButton } from "@/components/delete-button";
 import { PageHeader, Section } from "@/components/page";
-import { CheckinForm } from "./checkin-form";
+import { CheckinForm, type PlannerTotals } from "./checkin-form";
 
 async function load({ searchParams }: PageArgs) {
-  const { today } = await getContext();
+  const { today, tz } = await getContext();
   const raw = (await searchParams).date;
   const date = isISODate(raw) && raw <= today ? raw : today;
-  const [existing, sessions, recent] = await Promise.all([getCheckin(date), getSessions({ from: date, to: date }), getCheckins({ from: addDays(today, -13), to: today })]);
+  const [existing, sessions, recent, templates, prefs, categories, acts] = await Promise.all([
+    getCheckin(date), getSessions({ from: date, to: date }), getCheckins({ from: addDays(today, -13), to: today }), getTemplates("checkin"),
+    getPreferences(), getCategories(), getActivities({ fromIso: fromWall(`${date}T00:00`, tz), toIso: fromWall(`${addDays(date, 1)}T00:00`, tz) }),
+  ]);
+  const yesterdayRow = recent.find((c) => c.checkin_date === addDays(date, -1)) ?? null;
+  const yesterday = yesterdayRow ? {
+    bedtime: yesterdayRow.bedtime ? shortTime(yesterdayRow.bedtime) : null, wake_time: yesterdayRow.wake_time ? shortTime(yesterdayRow.wake_time) : null,
+    study_hours: yesterdayRow.study_hours == null ? null : Number(yesterdayRow.study_hours), work_hours: yesterdayRow.work_hours == null ? null : Number(yesterdayRow.work_hours),
+    exercise_minutes: yesterdayRow.exercise_minutes, social_interaction_minutes: yesterdayRow.social_interaction_minutes, household_minutes: yesterdayRow.household_minutes,
+  } : null;
+  const day = summariseDay({ activities: acts, categories, sessions, checkins: [], prefs, tz, now: new Date().toISOString() }, date);
+  const planner: PlannerTotals | null = day.completedTotal > 0 ? {
+    study_hours: Math.round((day.completed.study / 60) * 2) / 2, work_hours: Math.round((day.completed.work / 60) * 2) / 2,
+    exercise_minutes: day.completed.exercise, household_minutes: day.completed.household, social_interaction_minutes: day.completed.social,
+  } : null;
   const minutes = sessions.reduce((a, s) => a + s.duration_minutes, 0);
 
   const base: CheckinInput = existing
@@ -29,6 +45,7 @@ async function load({ searchParams }: PageArgs) {
         bedtime: null, wake_time: null, sleep_duration: null, sleep_quality: null, consumption_delayed_bedtime: null, thoughts_affected_sleep: null,
         study_hours: null, work_hours: null, exercise_minutes: null, social_interaction_minutes: null, household_done: null,
         important_tasks_completed: null, tasks_postponed: null, interfered_commitments: null, functional_notes: null,
+        thought_duration_minutes: null, thought_interference: null, concentration: null, fatigue: null, consumption_distress: null, household_minutes: null,
       };
   if (existing) {
     base.bedtime = existing.bedtime ? shortTime(existing.bedtime) : null;
@@ -68,7 +85,7 @@ async function load({ searchParams }: PageArgs) {
         </div>
       </Section>
 
-      <CheckinForm key={date} initial={base} fromSessions={{ count: sessions.length, minutes }} isNew={!existing} />
+      <CheckinForm key={date} initial={base} fromSessions={{ count: sessions.length, minutes }} isNew={!existing} templates={templates} yesterday={yesterday} planner={planner} />
     </div>
   );
 }

@@ -5,7 +5,11 @@ import { compareGroups, mean, tTestPValue } from "./stats";
 import { scoreDependency, scoreEmotional, scoreFunctional, scoreIdentity, impactCategory } from "./questionnaire-scoring";
 import { computeControl } from "./control";
 import { evaluateGoal, sessionViolatesSleepTime } from "./goals";
-import { computeSeverity, levelForScore } from "./severity";
+import { computeSeverity, directionOf, levelForScore, overallTrend } from "./severity";
+import { describeRule, occurrenceDates, occurrenceTimes } from "../planner/recurrence";
+import { findConflicts, sleepLeftAfter } from "../planner/conflicts";
+import { summariseRoutine } from "../planner/summary";
+import type { Activity, ActivityCategory, UserPreferences } from "../types";
 import { dashboardStats, consumptionFrequency, averageSeries } from "./consumption";
 import { generateInsights } from "./insights";
 import { buildReport, periodBounds } from "./report";
@@ -17,7 +21,7 @@ function session(p: Partial<Session> & { session_date: string; duration_minutes:
     session_type: "orgasm", masturbation: true, orgasm: true, orgasm_count: 1, urge_before: null, arousal_before: null,
     intended_duration: null, difficulty_stopping: null, lost_track_of_time: false, motivations: [], motivation_other: null,
     planned: null, stop_attempts: 0, postponed_stopping: false, cancelled_plans: false, sacrificed_sleep: false,
-    postponed_study_work: false, broke_commitment: false, notes: null, created_at: "", updated_at: "", outcome: null, ...p,
+    postponed_study_work: false, broke_commitment: false, max_duration: null, limit_reflection: null, notes: null, created_at: "", updated_at: "", outcome: null, ...p,
   };
 }
 
@@ -175,10 +179,15 @@ describe("severity", () => {
     identity: [ass({ identity_association_score: 7, belonging_score: 7, identity_loss_concern: 7, identity_attachment_score: 7 })],
     dependency: [ass({ preoccupation_score: 7, emotional_reliance_score: 7, reward_comparison_score: 6, perceived_need_score: 8 })],
     functional: [ass({ education_impact: 50, work_impact: null, sleep_impact: 60, social_impact: 40, personal_development_impact: 50, overall_impact: 50, answers_json: { answers: {}, notApplicable: [] }, notes: null })],
+    urges: [],
+    thoughts: [],
+    controls: [],
     goals: [],
     previous: [],
     settings: DEFAULT_SETTINGS,
+    goalMode: "controlled_limit" as const,
     today,
+    tz: "UTC",
   };
 
   it("does not assign a level without enough data", () => {
@@ -192,16 +201,45 @@ describe("severity", () => {
     const r = computeSeverity(base);
     expect(r.sufficiency.ok).toBe(true);
     expect(r.level).toBe(r.computedLevel);
-    expect(r.reason).toMatch(/First level assigned/);
-    expect(r.dimensions).toHaveLength(8);
+    expect(r.reason).toMatch(/First estimate/);
+    expect(r.dimensions).toHaveLength(14);
+    expect(r.formulaVersion).toBe("severity-v2");
+    expect(r.report.summary).toMatch(/do not establish a medical diagnosis/);
+  });
+
+  it("never scores gooning continuation without gooning sessions", () => {
+    const r = computeSeverity(base);
+    const g = r.dimensions.find((d) => d.key === "gooning_continuation")!;
+    expect(g.score).toBeNull();
+    expect(g.missing).toMatch(/not treated as zero/);
+  });
+
+  it("does not treat lower consumption alone as overall improvement", () => {
+    const t = overallTrend([
+      { dimension: "consumption_intensity", label: "Consumption intensity", previous: 70, current: 40, direction: "improving" },
+      { dimension: "loss_of_control", label: "Loss of control", previous: 60, current: 61, direction: "stable" },
+    ]);
+    expect(t).toMatch(/not treated as an overall improvement/);
+  });
+
+  it("reports attachment changes as higher/lower, not better/worse", () => {
+    expect(directionOf("identity_attachment", 40, 60)).toBe("higher");
+    expect(directionOf("loss_of_control", 60, 40)).toBe("improving");
+    expect(directionOf("loss_of_control", 60, 62)).toBe("stable");
   });
 
   it("keeps the level when the last change was too recent", () => {
     const first = computeSeverity(base);
-    const prev = [{ ...first.scores, id: "p", assessment_date: addDays(today, -3), window_start: "", window_end: "", overall_score: 10, overall_monitoring_level: 1, previous_level: null, level_change_reason: "", observations: [], answers_json: {}, created_at: addDays(today, -3) }];
+    const prev = [{
+      consumption_intensity: null, loss_of_control: null, sexual_preoccupation: null, emotional_attachment: null, identity_attachment: null,
+      psychological_reliance: null, disengagement_difficulty: null, functional_impairment: null,
+      id: "p", assessment_date: addDays(today, -3), window_start: "", window_end: "", overall_score: 10, overall_monitoring_level: 1, previous_level: null,
+      level_change_reason: "", observations: [], answers_json: {}, created_at: addDays(today, -3),
+      formula_version: "severity-v2", dimension_scores: first.scores, category: "minimal" as const, confidence: "high" as const, confidence_score: 90, report_json: {},
+    }];
     const r = computeSeverity({ ...base, previous: prev });
     expect(r.level).toBe(1);
-    expect(r.reason).toMatch(/last level change was 3 days ago/);
+    expect(r.reason).toMatch(/last change was 3 days ago/);
   });
 
   it("maps scores onto bands", () => {
@@ -226,5 +264,94 @@ describe("insights and reports", () => {
     const r = buildReport({ sessions: [], checkins: [checkin({ checkin_date: "2026-12-01" })], urges: [], thoughts: [], emotional: [], identity: [], dependency: [], functional: [], severity: [], goals: [], tz: "UTC" }, "weekly", start, end);
     expect(r.current.checkinsCompleted).toBe(1);
     expect(r.dataWarnings[0]).toMatch(/Only 1 of 7/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Planner
+// ---------------------------------------------------------------------------
+
+const rule = (p: Record<string, unknown>) => ({ recurrence_type: "daily", weekdays: [], start_date: "2026-11-30", end_date: null, interval: 1, enabled: true, exception_dates: [], ...p }) as Parameters<typeof occurrenceDates>[0];
+
+describe("recurrence", () => {
+  it("expands weekdays, weekends and specific weekdays", () => {
+    expect(occurrenceDates(rule({ recurrence_type: "weekdays" }), "2026-11-30", "2026-12-06")).toHaveLength(5);
+    expect(occurrenceDates(rule({ recurrence_type: "weekends" }), "2026-11-30", "2026-12-06")).toEqual(["2026-12-05", "2026-12-06"]);
+    expect(occurrenceDates(rule({ recurrence_type: "weekly", weekdays: [0, 2] }), "2026-11-30", "2026-12-13")).toEqual(["2026-11-30", "2026-12-02", "2026-12-07", "2026-12-09"]);
+  });
+  it("supports every-N-weeks, every-N-days, end dates and exceptions", () => {
+    expect(occurrenceDates(rule({ recurrence_type: "weekly", weekdays: [0], interval: 2 }), "2026-11-30", "2026-12-28")).toEqual(["2026-11-30", "2026-12-14", "2026-12-28"]);
+    expect(occurrenceDates(rule({ recurrence_type: "interval", interval: 3 }), "2026-11-30", "2026-12-08")).toEqual(["2026-11-30", "2026-12-03", "2026-12-06"]);
+    expect(occurrenceDates(rule({ end_date: "2026-12-01", exception_dates: ["2026-11-30"] }), "2026-11-25", "2026-12-10")).toEqual(["2026-12-01"]);
+    expect(occurrenceDates(rule({ enabled: false }), "2026-11-30", "2026-12-06")).toEqual([]);
+  });
+  it("handles occurrences that cross midnight in the user's timezone", () => {
+    const t = occurrenceTimes({ start_time: "23:00", end_time: "06:00", timezone: "Europe/Amsterdam" }, "2026-12-01");
+    expect(t.start).toBe("2026-12-01T22:00:00.000Z");
+    expect(t.end).toBe("2026-12-02T05:00:00.000Z");
+  });
+  it("describes rules in plain language", () => {
+    expect(describeRule(rule({ recurrence_type: "weekly", weekdays: [4, 0, 2] }))).toBe("Every Mon, Wed and Fri");
+  });
+});
+
+const prefs = {
+  user_id: "u", goal_mode: "controlled_limit", target_bedtime: "23:00", target_wake: "06:00", min_sleep_minutes: 360, preferred_sleep_minutes: 480,
+  focus_start: "10:00", focus_end: "14:00", weekly_study_target_minutes: 2400, weekly_work_target_minutes: 900, weekly_household_target_minutes: 480,
+  weekly_exercise_target_minutes: null, default_intended_minutes: null, default_max_minutes: null, planner_day_start: "05:00", planner_day_end_hour: 26,
+  discreet_reminders: true, info_panel: true, dashboard_hidden: [], routine_setup_done: true,
+} satisfies UserPreferences;
+
+const cats: ActivityCategory[] = [
+  { id: "uni", name: "University", group_key: "education", color: "#2a78d6", weekly_target_minutes: null, protected: true, sort_order: 0 },
+  { id: "gym", name: "Gym", group_key: "health", color: "#008300", weekly_target_minutes: null, protected: false, sort_order: 1 },
+];
+
+function act(p: Partial<Activity> & { start_datetime: string; end_datetime: string }): Activity {
+  const mins = (new Date(p.end_datetime).getTime() - new Date(p.start_datetime).getTime()) / 60000;
+  return {
+    id: Math.random().toString(36), title: "Block", category_id: "uni", kind: "regular", planned_duration: mins, actual_duration: null, priority: "normal",
+    status: "planned", description: null, notes: null, recurrence_rule_id: null, occurrence_date: null, is_exception: false, hidden: false, unplanned: false,
+    deviation_reason: null, max_duration: null, reminders: {}, related_session_id: null, rescheduled_from: null, created_at: "", updated_at: "", ...p,
+  };
+}
+
+describe("conflicts", () => {
+  it("warns when a planned session would displace a protected activity", () => {
+    const uni = act({ start_datetime: "2026-12-07T09:00:00.000Z", end_datetime: "2026-12-07T15:00:00.000Z" });
+    const c = findConflicts({ kind: "femdom_planned", start_datetime: "2026-12-07T14:00:00.000Z", end_datetime: "2026-12-07T16:00:00.000Z" }, [uni], new Map(cats.map((x) => [x.id, x])), prefs, "UTC");
+    expect(c.some((x) => x.kind === "overlap" && x.severity === "warning")).toBe(true);
+  });
+  it("warns when a session would cut sleep below the minimum, including at the maximum duration", () => {
+    expect(sleepLeftAfter("2026-12-08T01:30:00.000Z", prefs, "UTC").minutes).toBe(270);
+    const late = findConflicts({ kind: "femdom_planned", start_datetime: "2026-12-07T23:00:00.000Z", end_datetime: "2026-12-08T01:00:00.000Z" }, [], new Map(), prefs, "UTC");
+    expect(late.some((x) => x.kind === "sleep_window")).toBe(true);
+    const maxOnly = findConflicts({ kind: "femdom_planned", start_datetime: "2026-12-07T21:00:00.000Z", end_datetime: "2026-12-07T22:00:00.000Z", max_duration: 300 }, [], new Map(), prefs, "UTC");
+    expect(maxOnly.some((x) => x.kind === "sleep_window_if_max")).toBe(true);
+  });
+});
+
+describe("planned versus actual", () => {
+  const input = (activities: Activity[], sessions: Session[] = []) => ({ activities, categories: cats, sessions, checkins: [], prefs, tz: "UTC", now: "2026-12-07T23:00:00.000Z" });
+  it("never counts unrecorded activities as missed or done", () => {
+    const s = summariseRoutine(input([act({ start_datetime: "2026-12-07T09:00:00.000Z", end_datetime: "2026-12-07T11:00:00.000Z" })]), "2026-12-07", "2026-12-07");
+    expect(s.counts.unrecorded).toBe(1);
+    expect(s.adherence).toBeNull();
+  });
+  it("excludes unavoidable changes from adherence", () => {
+    const s = summariseRoutine(input([
+      act({ start_datetime: "2026-12-07T09:00:00.000Z", end_datetime: "2026-12-07T11:00:00.000Z", status: "completed" }),
+      act({ start_datetime: "2026-12-07T12:00:00.000Z", end_datetime: "2026-12-07T14:00:00.000Z", status: "skipped", deviation_reason: "unavoidable" }),
+      act({ start_datetime: "2026-12-07T15:00:00.000Z", end_datetime: "2026-12-07T17:00:00.000Z", status: "partial", actual_duration: 60, deviation_reason: "consumption" }),
+    ]), "2026-12-07", "2026-12-07");
+    expect(s.adherence).toBe(75); // (120 + 60) / (120 + 120)
+    expect(s.displacedMinutes).toBe(60);
+    expect(s.deviations.unavoidable).toBe(1);
+  });
+  it("counts session overlap with unfinished planned activities as displaced time", () => {
+    const study = act({ start_datetime: "2026-12-07T19:00:00.000Z", end_datetime: "2026-12-07T21:00:00.000Z" });
+    const s = summariseRoutine(input([study], [session({ session_date: "2026-12-07", start_time: "20:00:00", end_time: "22:00:00", duration_minutes: 120 })]), "2026-12-07", "2026-12-07");
+    expect(s.displacedMinutes).toBe(60);
+    expect(s.consumption.unplannedSessions).toBe(1);
   });
 });

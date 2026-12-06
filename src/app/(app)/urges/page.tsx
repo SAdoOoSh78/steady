@@ -2,15 +2,16 @@
 
 import { ClientPage, type PageArgs } from "@/components/client-page";
 import Link from "next/link";
-import { Pencil, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
+import { ThoughtList, UrgeList } from "./lists";
 import { getCheckins, getContext, getEarliestDate, getSessions, getThoughts, getUrges } from "@/lib/data";
-import { bucketFor, dateOfTimestamp, formatTimestamp, hourOfTimestamp, parseRange, rangeBounds } from "@/lib/dates";
+import { bucketFor, dateOfTimestamp, hourOfTimestamp, parseRange, rangeBounds } from "@/lib/dates";
 import { averageSeries, consumptionSeries } from "@/lib/analytics/consumption";
 import { mean, pct, round } from "@/lib/analytics/stats";
-import { SERIES, TRIGGER_LABEL, TRIGGERS } from "@/lib/domain";
+import { SERIES, TRIGGERS } from "@/lib/domain";
 import { cn } from "@/lib/utils";
 import { TimeChart } from "@/components/charts";
-import { EmptyState, fmt, LinkButton, PageHeader, RangeTabs, Section, StatCard, StatGrid } from "@/components/page";
+import { fmt, LinkButton, PageHeader, RangeTabs, Section, StatCard, StatGrid } from "@/components/page";
 
 async function load({ searchParams }: PageArgs) {
   const sp = await searchParams;
@@ -77,23 +78,7 @@ async function load({ searchParams }: PageArgs) {
             <TimeChart title="Urge intensity over time" data={urgeSeries} series={[{ key: "intensity", label: "Average intensity", color: SERIES[1] }]} yMax={10} xLabel={xLabel} />
             <TimeChart title="Time of day" description={`Urges by hour (${tz}).`} data={byHour} series={[{ key: "urges", label: "Urges", color: SERIES[1] }]} kind="bar" xLabel="Hour" />
           </div>
-          <Section title="Logged urges">
-            {urges.length ? (
-              <ul className="divide-y">
-                {urges.map((u) => (
-                  <li key={u.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2.5 text-sm">
-                    <span className="tabular">{formatTimestamp(u.occurred_at, tz)}</span>
-                    <span className="font-medium tabular">{u.intensity}/10</span>
-                    <span className="text-muted-foreground">{u.trigger_categories.map((t) => TRIGGER_LABEL[t]).join(", ") || "no trigger"}</span>
-                    <span className="text-xs text-muted-foreground">{u.resulted_in_consumption ? "led to consumption" : u.resisted ? "resisted" : ""}</span>
-                    <Link href={`/urges/urge/view?id=${u.id}`} className="ml-auto rounded-md p-1.5 text-muted-foreground hover:bg-muted" aria-label="Edit"><Pencil className="size-4" /></Link>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <EmptyState title="No urges logged in this period" action={<LinkButton href="/urges/urge/new" size="sm">Log an urge</LinkButton>} />
-            )}
-          </Section>
+          <Section title="Logged urges"><UrgeList urges={urges} tz={tz} /></Section>
         </>
       ) : (
         <>
@@ -108,24 +93,7 @@ async function load({ searchParams }: PageArgs) {
             <TimeChart title="Thought intensity" description="From thought records and daily check-ins (0–10)." data={thoughtData} series={[{ key: "records", label: "Thought records", color: SERIES[1] }, { key: "checkin", label: "Check-in", color: SERIES[2] }]} yMax={10} xLabel={xLabel} />
             <TimeChart title="Actual consumption" description="Same periods, for comparison with the chart beside it." data={consumption} series={[{ key: "hours", label: "Hours", color: SERIES[3] }]} kind="bar" unit="h" xLabel={xLabel} />
           </div>
-          <Section title="Thought records">
-            {thoughts.length ? (
-              <ul className="divide-y">
-                {thoughts.map((t) => (
-                  <li key={t.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2.5 text-sm">
-                    <span className="tabular">{formatTimestamp(t.occurred_at, tz)}</span>
-                    <span className="font-medium tabular">{t.intensity}/10</span>
-                    {t.frequency != null && <span className="text-muted-foreground">×{t.frequency}</span>}
-                    <span className="text-muted-foreground">{t.context ?? ""}</span>
-                    {t.led_to_urge && <span className="text-xs text-muted-foreground">led to urge</span>}
-                    <Link href={`/urges/thought/view?id=${t.id}`} className="ml-auto rounded-md p-1.5 text-muted-foreground hover:bg-muted" aria-label="Edit"><Pencil className="size-4" /></Link>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <EmptyState title="No thought records in this period" action={<LinkButton href="/urges/thought/new" size="sm">Log a thought</LinkButton>} />
-            )}
-          </Section>
+          <Section title="Thought records"><ThoughtList thoughts={thoughts} tz={tz} /></Section>
         </>
       )}
     </div>

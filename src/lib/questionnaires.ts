@@ -182,13 +182,12 @@ export const FUNCTIONAL: Questionnaire = {
       title: "Education",
       allowNotApplicable: true,
       items: [
-        { id: "e1", text: "Study hours lost." },
+        { id: "e1", text: "Study time lost." },
         { id: "e2", text: "Concentration problems while studying." },
         { id: "e3", text: "Procrastination." },
-        { id: "e4", text: "Missed or late assignments." },
+        { id: "e4", text: "Missed assignments." },
         { id: "e5", text: "Reduced academic performance." },
         { id: "e6", text: "Difficulty attending classes." },
-        { id: "e7", text: "Time spent thinking about femdom during study." },
       ],
     },
     {
@@ -200,16 +199,15 @@ export const FUNCTIONAL: Questionnaire = {
         { id: "k2", text: "Fatigue at work." },
         { id: "k3", text: "Late arrivals." },
         { id: "k4", text: "Missed shifts." },
-        { id: "k5", text: "Work postponed." },
-        { id: "k6", text: "Interference with professional responsibilities." },
+        { id: "k5", text: "Postponed responsibilities." },
       ],
     },
     {
       id: "sleep",
       title: "Sleep",
       items: [
-        { id: "l1", text: "Hours of sleep lost." },
-        { id: "l2", text: "Delayed bedtime." },
+        { id: "l1", text: "Delayed bedtime." },
+        { id: "l2", text: "Sleep duration lost." },
         { id: "l3", text: "Late-night sessions." },
         { id: "l4", text: "Difficulty falling asleep." },
         { id: "l5", text: "Tiredness the following day." },
@@ -223,23 +221,18 @@ export const FUNCTIONAL: Questionnaire = {
         { id: "o2", text: "Reduced interest in meeting people." },
         { id: "o3", text: "Time spent alone consuming pornography instead of with others." },
         { id: "o4", text: "Difficulty being mentally present with friends." },
-        { id: "o5", text: "Femdom thoughts interrupting social interactions." },
       ],
     },
     {
       id: "development",
       title: "Personal development",
-      description: "Interference with each of your own goals.",
+      description: "Interference with your own goals and responsibilities.",
       items: [
-        { id: "v1", text: "Fitness." },
-        { id: "v2", text: "Islamic studies and Quran revision." },
-        { id: "v3", text: "Dutch language learning." },
-        { id: "v4", text: "English language learning." },
-        { id: "v5", text: "Cybersecurity studies." },
-        { id: "v6", text: "Forex education." },
-        { id: "v7", text: "Python programming." },
-        { id: "v8", text: "Driving lessons." },
-        { id: "v9", text: "Personal responsibilities." },
+        { id: "v1", text: "Exercise." },
+        { id: "v2", text: "Language learning (e.g. Dutch, English)." },
+        { id: "v3", text: "Technical learning (e.g. cybersecurity, programming, forex)." },
+        { id: "v4", text: "Reading." },
+        { id: "v5", text: "Other personal responsibilities." },
       ],
     },
   ],
@@ -280,3 +273,6 @@ export const OUTCOME_GOONING: QuestionItem[] = [
 export function allItemIds(q: Questionnaire): string[] {
   return q.groups.flatMap((g) => g.items.map((i) => i.id));
 }
+
+/** Questionnaire wording versions, stored with each answer set. */
+export const QUESTIONNAIRE_VERSION = { emotional: "emotional-v1", identity: "identity-v1", dependency: "dependency-v1", functional: "functional-v2" } as const;

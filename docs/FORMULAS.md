@@ -94,50 +94,63 @@ Calculated over sessions in a period. Components (each is shown separately):
 
 With no sessions in the period there is no score. Abstinence isn't rewarded automatically, and recording a session never lowers the score by itself.
 
-## Self-assessment (`severity.ts`)
+## Estimated assessment (`severity.ts`, formula version `severity-v2`)
 
-The window is the last *N* days (default 28). Questionnaires are used only if they're no older than the configured maximum age (default 45 days); the latest one is used. Each dimension is the **mean of its inputs that have data**, on a scale of 0–100.
+A self-monitoring estimate, not a clinical instrument, a screening result or a diagnosis.
+Every saved estimate stores its `formula_version`, all 14 dimension scores, the inputs behind them and the written report.
+Changing a formula therefore never rewrites earlier estimates; v1 estimates (8 dimensions) stay readable, and their dimensions are mapped by meaning when compared.
 
-| Dimension | Inputs |
-|---|---|
-| Consumption intensity | 50% × (consumption days ÷ recorded days × 100) + 50% × min(100, average minutes per recorded day ÷ ceiling × 100). Ceiling default 240 min. |
-| Loss of control | 100 − control score; average difficulty stopping × 10; check-in difficulty resisting × 10 |
-| Sexual preoccupation | Dependency preoccupation × 10; check-in thought frequency × 10; check-in intrusive-thought intensity × 10; check-in sexual urges × 10 |
-| Emotional attachment | Emotional attachment score × 10 |
-| Identity attachment | Identity attachment score × 10 |
-| Psychological reliance | Emotional reliance, reward comparison and perceived need, each × 10 |
-| Difficulty disengaging | Difficulty stopping × 10; % sessions where time was lost track of; % sessions over intended duration; post-session desire to continue × 10; desire to return × 10; check-in difficulty redirecting thoughts × 10 |
-| Functional impairment | Overall functional impact |
+**Window:** the last `assessmentWindowDays` days (default 28). Questionnaires count if they are no older than `questionnaireMaxAgeDays` (default 45).
+Every dimension is the **mean of its inputs that have data**, on a 0–100 scale. A dimension with no input data is **not scored**; it is never set to 0.
 
-**Overall score** = mean of the dimensions that have data.
+| # | Dimension | Inputs (each 0–100) | Weight |
+|---|---|---|---|
+| 1 | Consumption intensity | consumption days ÷ recorded days × 100; average minutes per recorded day ÷ `consumptionCeilingMinutes` × 100 (capped); % sessions ≥ 3 h | 1.5 |
+| 2 | Sexual preoccupation | dependency preoccupation × 10; check-in urges × 10; check-in "desire to enter the femdom world" × 10; logged urge intensity × 10; logged urges per recorded day (3 or more = 100, only if any urges were logged) | 1.5 |
+| 3 | Compulsive-pattern indicators | % sessions over the intended duration; % consumption days with 2+ sessions; % sessions where time was lost track of; % logged urges that led to consumption (≥ 3 urges); % sessions that cost sleep, plans, study or work | 2 |
+| 4 | Loss of control | 100 − personal control score; check-in difficulty resisting × 10; latest control snapshot self-rated difficulty × 10 | 2 |
+| 5 | Difficulty stopping | session difficulty stopping × 10; post-session desire to continue × 10; unsuccessful stop attempts per session (3 = 100); % sessions where stopping was postponed | 1.5 |
+| 6 | Repeated unsuccessful control attempts | unsuccessful attempts in control snapshots (4 = 100); returned-after-attempt ÷ reduction attempts × 100; 100 − mean success rate of active goals; % sessions that broke a commitment | 1.5 |
+| 7 | Emotional attachment | emotional attachment score × 10 | 0.5 |
+| 8 | Companionship reliance | companionship score × 10; dependency item "fulfils my need for companionship" × 10; % sessions motivated by companionship, loneliness or comfort (≥ 3 sessions with motivations) | 0.5 |
+| 9 | Identity attachment | identity attachment score × 10 | 0.5 |
+| 10 | Psychological reliance | emotional reliance × 10; reward comparison × 10; emotional comfort score × 10; check-in desire for emotional comfort × 10 | 1 |
+| 11 | Perceived dependency | perceived need × 10; emotional separation × 10 | 1 |
+| 12 | Gooning-related continuation | over gooning sessions only: desire to return, desire to continue, wanting more stimulation, missing the fantasy world (each × 10); % gooning sessions over intention. **Not scored without gooning sessions.** | 1 |
+| 13 | Intrusive thoughts | check-in intensity, frequency, redirect difficulty and interference (each × 10); logged thought intensity × 10 | 1 |
+| 14 | Functional impairment | overall functional impact; % sessions that cost sleep or postponed study/work; % check-ins reporting interference (≥ 3 answered); planner time displaced by consumption ÷ planned time with a recorded outcome (≥ 120 min) | 2 |
 
-**Level bands**:
+**Overall** = weighted mean of the dimensions with data. Attachment dimensions weigh least, because strong attachment, interest or identity is not in itself harm.
 
-| Level | Overall score |
-|---|---|
-| 1 | 0–19.9 |
-| 2 | 20–39.9 |
-| 3 | 40–59.9 |
-| 4 | 60–79.9 |
-| 5 | 80–100 |
+**Categories** (bands on the overall score): Minimal indicators 0–19 · Mild 20–39 · Moderate 40–59 · High 60–79 · Very high 80–100.
+"High" additionally requires a control-related dimension (loss of control, control attempts or difficulty stopping) ≥ 50 **and** functional impairment ≥ 40; "Very high" requires ≥ 70 and ≥ 60. Otherwise the category is lowered one step at a time and the reason is recorded.
 
-**Gates.** The level-4 and level-5 descriptions centre on loss of control and interference with life:
+**Progression rules** (Settings): at least `minCheckins` check-ins and `minObservedDays` recorded days in the window and at least `minDimensions` of 14 dimensions with data; at least `minDaysBetweenLevelChanges` days between changes; the overall score must clear a band boundary by `levelHysteresis` points. When a rule blocks a change, the previous category is kept and the reason is stored.
 
-- Level 4 also requires loss of control ≥ 50 **and** functional impairment ≥ 40.
-- Level 5 requires loss of control ≥ 70 **and** functional impairment ≥ 60.
+**Confidence** = mean of: dimensions with data ÷ 14; check-ins ÷ (75% of window days), capped at 100%; recorded days ÷ window days; recent questionnaires ÷ 4. Below 50% = low, 50–74% = moderate, 75%+ = high.
 
-If a gate isn't met, the level drops by one and the reason is recorded.
+**Report** (stored with each estimate):
 
-**Progression rules** (all editable in Settings):
+- **Warnings:** dimensions ≥ 60, with their two strongest inputs as evidence.
+- **Protective factors:**
+  - non-attachment dimensions below 25;
+  - at least 50% of ≥ 5 logged urges resisted or redirected;
+  - at least 70% of ≥ 5 intended sessions kept within the intention;
+  - average sleep at or above your minimum (over ≥ 5 nights);
+  - schedule adherence ≥ 75% (over ≥ 10 h of planned time);
+  - check-ins on ≥ 70% of days.
+- **Changes:** per dimension against the previous saved estimate. A change of less than 5 points is "stable". Emotional, companionship and identity attachment are reported as higher or lower, never as better or worse.
+- **Overall trend:** if consumption intensity is the only dimension that improved, the report says explicitly that lower consumption alone is not treated as overall improvement.
+- **Missing information**, **evidence from records** and **next steps**, adapted to your goal mode. A professional is suggested only at High or Very high.
 
-1. **Enough data.** At least `minCheckins` check-ins (default 7) and `minObservedDays` recorded days (default 14) in the window, and at least `minDimensions` dimensions with data (default 6). Otherwise the previous level is kept, or no level is assigned yet.
-2. **Spacing.** A level can only change if the last change was at least `minDaysBetweenLevelChanges` days ago (default 14).
-3. **Margin.** The overall score must be at least `levelHysteresis` points (default 3) past the band boundary.
-4. **Reason.** Every saved assessment records its reason. A change lists the largest dimension movements (≥ 5 points).
+**Clinical safeguards.** The page separates four things:
 
-History is never overwritten.
+- self-reported indicators;
+- the estimate;
+- recognised clinical screening results, which are not implemented;
+- professional diagnosis, which only a clinician can make.
 
-**Direction.** For loss of control, preoccupation, difficulty disengaging and functional impairment, a decrease is shown as moving towards your goals. For attachment and identity, changes are shown neutrally: they're never labelled as progress or decline.
+The ICD-11 (6C72) information is paraphrased and maps your records to its themes without scoring a diagnosis.
 
 ## Goals (`goals.ts`)
 
@@ -152,6 +165,7 @@ A goal is evaluated only inside its active dates and only on recorded units.
 | Alternating days | consumption day | previous day had no session |
 | Sleep protection | consumption day | no session that day ran past the protected time |
 | Protected commitment | recorded day | no session flagged "postponed study/work" or "broke commitment", and no check-in reporting interference |
+| Temporary break | recorded day during the break | no session that day |
 
 **Success rate** = kept ÷ evaluated.
 
@@ -182,3 +196,71 @@ The AI analysis runs only after you turn on consent in Settings and the server h
 - assessment scores with dates
 
 Notes and other free text are never sent. The page shows the exact JSON before anything is sent.
+
+## Routine planner (`src/lib/planner/`)
+
+**Recurrence** (`recurrence.ts`):
+
+- **Every day**: every date from the start date.
+- **Weekdays**: Monday to Friday.
+- **Weekends**: Saturday and Sunday.
+- **Specific weekdays** (every N weeks): weeks counted from the Monday of the start date.
+- **Every N days**: counted from the start date.
+
+Exception dates are skipped. An end time at or before the start time ends the next day. Times are resolved in the series' own timezone.
+Each occurrence is stored as a row (rule + date), created for the dates you view and at most 120 days ahead.
+A changed occurrence becomes an exception that series edits leave alone. A deleted occurrence is hidden so it is not created again.
+
+**Conflicts** (`conflicts.ts`):
+
+- Protected activities are those in a protected category, those in the education, work, sleep or social groups, and anything with high or critical priority.
+- **Overlap:** a planned session that overlaps a protected activity is a warning; any other overlap is a note.
+- **Maximum duration:** if the session would only overlap when it runs to its maximum, that is also a warning.
+- **Sleep left:** minutes from the session's end to the next target wake-up time (the same morning if it ends after midnight but before wake-up). Less than your minimum sleep is a warning, checked at the intended end and at the maximum.
+- **Bedtime:** ending after your target bedtime is a note.
+
+**Planned versus actual** (`summary.ts`):
+
+- **Actual minutes** per status:
+  - completed = actual duration, or the planned duration if none was entered;
+  - partial = actual duration;
+  - skipped or rescheduled = 0;
+  - planned or in progress = unknown.
+- **Unrecorded:** a block whose start has passed but still has the status "planned". It is listed separately and never counted as done or missed.
+- **Adherence** = Σ min(actual, planned) ÷ Σ planned, over planned regular blocks marked completed, partial or skipped. Changes marked "unavoidable", rescheduled blocks and optional planned sessions are excluded.
+- **Displaced time** combines two sources, counting each activity once:
+  - minutes you marked as displaced by consumption (planned − actual);
+  - minutes where a recorded session overlaps a planned activity that was not completed.
+- **Planned versus actual consumption:** planned (optional) session time compared with recorded sessions. A linked planned block shows actual − intended minutes; sessions without a planned block are counted as not on the plan.
+- **Weekly targets:** completed minutes ÷ target, for study (education + learning), work, household, exercise and any category with its own weekly target.
+- **Sleep:** check-in sleep durations. Nights at or above your minimum are counted.
+- **Reflections:** saving a daily or weekly reflection stores these totals with it, so later edits to the plan do not change what you reviewed.
+
+## Routine and consumption analytics (`routine.ts`)
+
+**Which days count:** only days with a record, meaning a check-in, a session, or a planned block with an outcome. Next-day measures come from the following day's check-in.
+
+**Study minutes:** from the planner when that day has study blocks with an outcome, otherwise from the check-in. Optionally limited to one category.
+
+**Associations** use Pearson's r. They need at least 7 days with both values, or 4 complete weeks / 4 assessments for the weekly and attachment comparisons.
+
+| \|r\| | Wording |
+|---|---|
+| below 0.1 | no clear association |
+| 0.1 to below 0.3 | weak |
+| 0.3 to below 0.5 | moderate |
+| 0.5 and above | strong |
+
+**Group comparisons** use Welch's t-test with at least 5 days per group. They compare late-night session days (starting 22:00–05:00 or crossing midnight) with other days for next-day concentration and sleep quality, and gooning days with other days for next-day tiredness. A difference is called notable only when p < 0.05 and |d| ≥ 0.5.
+
+Every result is described as an association in your records, never as a cause.
+
+## Comparing dimensions on one chart
+
+The "Compare dimensions" chart uses a single 0–100 scale:
+
+- 0–10 ratings are multiplied by 10;
+- percentages are shown as they are;
+- hours are indexed to the highest value in the period (= 100).
+
+There is never a second axis.

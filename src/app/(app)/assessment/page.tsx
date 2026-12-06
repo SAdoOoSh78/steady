@@ -1,31 +1,97 @@
 "use client";
 
 import { ClientPage } from "@/components/client-page";
-import {
-  getCheckins, getContext, getControlAssessments, getDependency, getEmotional, getFunctional, getGoals, getIdentity, getSessions, getSeverity,
-} from "@/lib/data";
-import { addDays, formatDate } from "@/lib/dates";
-import { computeSeverity, DIMENSIONS, dimensionScoresOf, IMPROVEMENT_WHEN_LOWER, LEVEL_BANDS, LEVEL_GATES, LEVELS } from "@/lib/analytics/severity";
-import { computeControl } from "@/lib/analytics/control";
+import { AlertTriangle, ShieldCheck } from "lucide-react";
+import { getContext, getSeverity } from "@/lib/data";
+import { formatDate } from "@/lib/dates";
+import { previewSeverity } from "@/app/actions/assessments";
+import { bandName, categoryOf, CATEGORY_NAME, DIMENSIONS, dimensionScoresOf, LEVEL_BANDS, LEVEL_GATES, LEVELS } from "@/lib/analytics/severity";
 import { round } from "@/lib/analytics/stats";
 import { SERIES } from "@/lib/domain";
 import { cn } from "@/lib/utils";
 import { Meter, RadarDims } from "@/components/charts";
-import { Change, EmptyState, fmt, HowCalculated, NOT_CLINICAL, Notice, PageHeader, Section } from "@/components/page";
-import { ControlSnapshotForm, RunAssessmentButton } from "./client";
+import { EmptyState, HowCalculated, Notice, PageHeader, Section } from "@/components/page";
+import type { AssessmentReport, SeverityAssessment } from "@/lib/types";
+import { HistoryComparison, RunAssessmentButton } from "./client";
+import { DeleteButton } from "@/components/delete-button";
+import { deleteRecord } from "@/app/actions/records";
+
+const DIR_TEXT = { improving: "improving", worsening: "worsening", stable: "stable", higher: "higher", lower: "lower", unknown: "no comparison" } as const;
+
+function ReportView({ report }: { report: Partial<AssessmentReport> }) {
+  return (
+    <div className="space-y-5 text-sm">
+      {report.summary && <p className="text-base leading-relaxed">{report.summary}</p>}
+      {report.overallTrend && <p className="rounded-lg bg-muted/50 px-3 py-2">{report.overallTrend}</p>}
+      <div className="grid gap-4 lg:grid-cols-2">
+        <div>
+          <h3 className="mb-1.5 flex items-center gap-1.5 font-medium"><AlertTriangle className="size-4 text-[color:var(--status-serious)]" aria-hidden /> Main warning indicators</h3>
+          {report.warnings?.length ? (
+            <ul className="space-y-2">{report.warnings.map((w, i) => <li key={i}><div>{w.text}</div>{w.evidence && <div className="text-xs text-muted-foreground">Because: {w.evidence}</div>}</li>)}</ul>
+          ) : <p className="text-muted-foreground">No dimension is in the high range.</p>}
+        </div>
+        <div>
+          <h3 className="mb-1.5 flex items-center gap-1.5 font-medium"><ShieldCheck className="size-4 text-[color:var(--status-good)]" aria-hidden /> Protective factors</h3>
+          {report.protective?.length ? (
+            <ul className="space-y-2">{report.protective.map((p, i) => <li key={i}><div>{p.text}</div>{p.evidence && <div className="text-xs text-muted-foreground">{p.evidence}</div>}</li>)}</ul>
+          ) : <p className="text-muted-foreground">None identified from the recorded data yet.</p>}
+        </div>
+      </div>
+      {report.changes && report.changes.some((c) => c.direction !== "unknown") && (
+        <div>
+          <h3 className="mb-1.5 font-medium">Changes since the previous estimate</h3>
+          <ul className="grid gap-x-6 gap-y-1 sm:grid-cols-2">
+            {report.changes.filter((c) => c.direction !== "unknown").map((c) => (
+              <li key={c.dimension} className="flex justify-between gap-3">
+                <span>{c.label}</span>
+                <span className={cn("tabular", c.direction === "improving" && "text-[color:var(--status-good)]", c.direction === "worsening" && "text-[color:var(--status-critical)]", !["improving", "worsening"].includes(c.direction) && "text-muted-foreground")}>
+                  {round(c.previous, 0)} → {round(c.current, 0)} · {DIR_TEXT[c.direction]}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <div className="grid gap-4 lg:grid-cols-3">
+        <div>
+          <h3 className="mb-1.5 font-medium">Evidence from your records</h3>
+          <ul className="list-disc space-y-1 pl-5 text-muted-foreground">{report.evidence?.map((e, i) => <li key={i}>{e}</li>)}</ul>
+        </div>
+        <div>
+          <h3 className="mb-1.5 font-medium">Missing information</h3>
+          {report.missing?.length ? <ul className="list-disc space-y-1 pl-5 text-muted-foreground">{report.missing.map((e, i) => <li key={i}>{e}</li>)}</ul> : <p className="text-muted-foreground">Nothing important is missing.</p>}
+        </div>
+        <div>
+          <h3 className="mb-1.5 font-medium">Suggested next steps</h3>
+          <ul className="list-disc space-y-1 pl-5">{report.nextSteps?.map((e, i) => <li key={i}>{e}</li>)}</ul>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SavedSummary({ s }: { s: SeverityAssessment }) {
+  const cat = categoryOf(s);
+  const lvl = LEVELS.find((l) => l.key === cat);
+  return (
+    <div className="space-y-2">
+      <div className="text-3xl font-semibold">{cat ? CATEGORY_NAME[cat] : "No estimate yet"}</div>
+      {lvl && <p className="text-sm text-muted-foreground">{lvl.description}</p>}
+      <dl className="grid grid-cols-2 gap-2 pt-2 text-sm">
+        <div><dt className="text-xs text-muted-foreground">Overall</dt><dd className="font-medium tabular">{s.overall_score == null ? "—" : `${round(Number(s.overall_score), 0)}/100`}</dd></div>
+        <div><dt className="text-xs text-muted-foreground">Confidence</dt><dd className="font-medium">{s.confidence ? `${s.confidence} (${round(Number(s.confidence_score), 0)}%)` : "—"}</dd></div>
+        <div><dt className="text-xs text-muted-foreground">Window</dt><dd>{formatDate(s.window_start, "d MMM")} – {formatDate(s.window_end, "d MMM yy")}</dd></div>
+        <div><dt className="text-xs text-muted-foreground">Formula</dt><dd className="text-xs">{s.formula_version}</dd></div>
+      </dl>
+      <p className="pt-1 text-xs text-muted-foreground">{s.level_change_reason}</p>
+    </div>
+  );
+}
 
 async function load() {
-  const { settings, today } = await getContext();
-  const from = addDays(today, -Math.max(settings.assessmentWindowDays, 90));
-  const [sessions, checkins, emotional, identity, dependency, functional, goals, history, controls] = await Promise.all([
-    getSessions({ from }), getCheckins({ from }), getEmotional(), getIdentity(), getDependency(), getFunctional(), getGoals(), getSeverity(), getControlAssessments(),
-  ]);
-  const preview = computeSeverity({ sessions, checkins, emotional, identity, dependency, functional, goals, previous: history, settings, today });
-  const control = computeControl(sessions, goals, addDays(today, -27), today);
-  const saved = history[0];
-  const savedLevel = history.find((h) => h.overall_monitoring_level != null);
-  const prevSaved = history[1];
-
+  const [{ settings }, history, preview] = await Promise.all([getContext(), getSeverity(), previewSeverity()]);
+  const saved = history[0] ?? null;
+  const prevSaved = history[1] ?? null;
   const radar = DIMENSIONS.map((d) => ({
     label: d.label,
     latest: saved ? dimensionScoresOf(saved)[d.key] : null,
@@ -35,28 +101,20 @@ async function load() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Self-assessment"
-        description="Combines behavioural, emotional and functional indicators into eight separate dimensions and a descriptive personal monitoring level."
+        title="Estimated assessment and severity"
+        description="Fourteen separate dimensions, an overall estimate and a written explanation of exactly why. Saved estimates are kept as history; a changed formula never rewrites them."
         actions={<RunAssessmentButton />}
       />
       <Notice>
-        {NOT_CLINICAL} The levels are personal monitoring descriptions, not validated clinical stages. They do not diagnose pornography addiction,
-        compulsive sexual behaviour disorder or any other condition. Improvement here means better control, less unwanted preoccupation, less
-        interference and better wellbeing. Deeper attachment or more consumption is never counted as progress.
+        <strong>What this is — and is not.</strong> The app keeps four things apart: <em>self-reported indicators</em> (what you recorded),
+        an <em>estimated severity</em> (this page: a monitoring estimate from those records), a <em>recognised clinical screening result</em> (none is
+        implemented here), and a <em>professional diagnosis</em> (only a qualified clinician can make one). No score here proves pornography addiction or any
+        disorder. A strong sexual interest, femdom fantasies, gooning or identity attachment are not disorders in themselves.
       </Notice>
 
       <div className="grid gap-4 lg:grid-cols-3">
-        <Section title="Current monitoring level" description={savedLevel ? `Saved ${formatDate(savedLevel.assessment_date)}` : "No level assigned yet"}>
-          {savedLevel ? (
-            <>
-              <div className="text-4xl font-semibold">Level {savedLevel.overall_monitoring_level}</div>
-              <div className="mt-1 font-medium">{LEVELS[savedLevel.overall_monitoring_level! - 1].name}</div>
-              <p className="mt-2 text-sm text-muted-foreground">{LEVELS[savedLevel.overall_monitoring_level! - 1].description}</p>
-              <p className="mt-3 text-xs text-muted-foreground">{savedLevel.level_change_reason}</p>
-            </>
-          ) : (
-            <p className="text-sm text-muted-foreground">A level is assigned once enough data has been collected. See the data check below.</p>
-          )}
+        <Section title="Latest saved estimate" description={saved ? `Saved ${formatDate(saved.assessment_date)}` : "None saved yet"}>
+          {saved ? <SavedSummary s={saved} /> : <p className="text-sm text-muted-foreground">Save an estimate once you have a couple of weeks of check-ins and the four questionnaires.</p>}
         </Section>
         <div className="lg:col-span-2">
           <RadarDims
@@ -68,23 +126,26 @@ async function load() {
         </div>
       </div>
 
-      <Section
-        title="If you saved a self-assessment now"
-        description={`Window ${formatDate(preview.windowStart)} – ${formatDate(preview.windowEnd)}. Open each dimension to inspect its inputs.`}
-      >
+      {saved && Object.keys(saved.report_json ?? {}).length > 0 && (
+        <Section title="Assessment report" description={`As generated on ${formatDate(saved.assessment_date)} with ${saved.formula_version}.`}>
+          <ReportView report={saved.report_json} />
+        </Section>
+      )}
+
+      <Section title="Live estimate (not saved yet)" description={`Window ${formatDate(preview.windowStart)} – ${formatDate(preview.windowEnd)}. Open a dimension to see exactly which records produced it.`}>
         <div className={cn("mb-4 rounded-lg border p-3 text-sm", preview.sufficiency.ok ? "bg-muted/40" : "border-[color:var(--status-warning)]/50 bg-[color:var(--status-warning)]/10")}>
-          <div className="font-medium">Data check: {preview.sufficiency.ok ? "enough data" : "not enough data yet"}</div>
+          <div className="font-medium">Data check: {preview.sufficiency.ok ? "enough data" : "not enough data yet"} · confidence {preview.confidence.level} ({preview.confidence.score}%)</div>
           <div className="text-muted-foreground">
-            {preview.sufficiency.checkins} check-ins (need {settings.minCheckins}) · {preview.sufficiency.observedDays} recorded days (need {settings.minObservedDays}) · {preview.sufficiency.dimensionsWithData} of 8 dimensions with data (need {settings.minDimensions})
+            {preview.sufficiency.checkins} check-ins (need {settings.minCheckins}) · {preview.sufficiency.observedDays} recorded days (need {settings.minObservedDays}) · {preview.sufficiency.dimensionsWithData} of {DIMENSIONS.length} dimensions with data (need {settings.minDimensions})
           </div>
-          {preview.overallScore != null && <div className="mt-1">Overall score {preview.overallScore} → scores point to level {preview.computedLevel}. Result: {preview.level ? `level ${preview.level}` : "no level"}.</div>}
+          {preview.overallScore != null && <div className="mt-1">Overall {preview.overallScore} → “{preview.computedLevel ? LEVELS[preview.computedLevel - 1].name : "—"}”. If saved now: {preview.category ? `“${CATEGORY_NAME[preview.category]}”` : "no estimate"}.</div>}
           <div className="mt-1 text-xs text-muted-foreground">{preview.reason}</div>
         </div>
         <div className="grid gap-3 md:grid-cols-2">
           {preview.dimensions.map((d) => (
             <details key={d.key} className="rounded-lg border px-3 py-2.5">
               <summary className="cursor-pointer list-none">
-                <Meter label={d.label} value={d.score} />
+                <Meter label={`${d.label}${d.score != null ? ` · ${bandName(d.score)}` : ""}`} value={d.score} />
                 {d.missing && <div className="mt-1 text-xs text-muted-foreground">{d.missing}</div>}
               </summary>
               <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
@@ -94,125 +155,80 @@ async function load() {
                     <span className="tabular text-foreground">{i.value == null ? "no data" : round(i.value, 1)}</span>
                   </li>
                 ))}
-                <li className="pt-1">Dimension score = average of the inputs that have data.</li>
+                <li className="pt-1">Dimension = average of the inputs that have data · weight in the overall estimate ×{d.weight}.</li>
               </ul>
             </details>
           ))}
         </div>
-        <HowCalculated title="How are levels assigned?">
-          <p>Overall score = average of the dimensions that have data. Bands: {LEVEL_BANDS.map((b, i) => `level ${i + 1} from ${b}`).join(", ")}.</p>
-          <p>Level 4 also requires loss of control ≥ {LEVEL_GATES[4].loss_of_control} and functional impairment ≥ {LEVEL_GATES[4].functional_impairment}; level 5 requires ≥ {LEVEL_GATES[5].loss_of_control} and ≥ {LEVEL_GATES[5].functional_impairment}. Both descriptions centre on control and interference with life.</p>
-          <p>Progression rules (editable in Settings): at least {settings.minCheckins} check-ins and {settings.minObservedDays} recorded days in the last {settings.assessmentWindowDays} days; at least {settings.minDimensions} dimensions with data; questionnaires no older than {settings.questionnaireMaxAgeDays} days; at least {settings.minDaysBetweenLevelChanges} days between level changes; and the score must clear a band boundary by {settings.levelHysteresis} points. Otherwise the previous level is kept and the reason is recorded.</p>
-          <p>Full formulas: docs/FORMULAS.md in the project.</p>
+        <details className="mt-4 rounded-lg border px-3 py-2.5 text-sm">
+          <summary className="cursor-pointer font-medium">Preview of the written report</summary>
+          <div className="mt-3"><ReportView report={preview.report} /></div>
+        </details>
+        <HowCalculated title="How are the estimate and categories assigned?">
+          <p>Overall = weighted average of the dimensions that have data. Control, compulsive-pattern and functional dimensions weigh ×2; consumption, preoccupation, difficulty stopping and control attempts ×1.5; reliance, perceived dependency, gooning continuation and intrusive thoughts ×1; emotional, companionship and identity attachment ×0.5 (attachment alone is not treated as harm).</p>
+          <p>Bands: {LEVEL_BANDS.map((b, i) => `${LEVELS[i].name} from ${b}`).join(", ")}. “High” also needs a control-related dimension ≥ {LEVEL_GATES[4].control} and functional impairment ≥ {LEVEL_GATES[4].functional_impairment}; “Very high” needs ≥ {LEVEL_GATES[5].control} and ≥ {LEVEL_GATES[5].functional_impairment}.</p>
+          <p>Progression rules (Settings): at least {settings.minCheckins} check-ins and {settings.minObservedDays} recorded days in the last {settings.assessmentWindowDays} days, {settings.minDimensions} dimensions with data, questionnaires no older than {settings.questionnaireMaxAgeDays} days, {settings.minDaysBetweenLevelChanges} days between category changes and a {settings.levelHysteresis}-point margin at band boundaries.</p>
+          <p>Confidence = average of: share of dimensions with data, check-in coverage (75% of days = full), share of recorded days and recent questionnaires (out of 4). Below 50% is low, 75% and above is high.</p>
+          <p>Full formulas: docs/FORMULAS.md.</p>
         </HowCalculated>
       </Section>
 
-      <Section title="Personal control score" description={`Last 28 days · ${control.sessions} sessions. Every component is shown; nothing is hidden in the total.`}>
-        {control.sessions === 0 ? (
-          <EmptyState title="No sessions in the last 28 days" description="The control score is only calculated from sessions. Days without sessions are neither rewarded nor penalised." />
-        ) : (
-          <div className="grid gap-6 lg:grid-cols-2">
-            <div>
-              <div className="text-4xl font-semibold tabular">{fmt(control.controlScore, 0)}<span className="text-lg text-muted-foreground"> / 100</span></div>
-              <div className="mt-4 space-y-3">
-                {control.scoreParts.map((p) => <Meter key={p.label} label={p.label} value={p.value} />)}
-              </div>
-            </div>
-            <table className="w-full text-sm">
-              <tbody>
-                {[
-                  ["Sessions within intended duration", control.sessionsWithIntention ? `${control.sessionsWithIntention - control.exceededIntended} of ${control.sessionsWithIntention}` : "no intentions set"],
-                  ["Sessions exceeding intended duration", control.exceededIntended],
-                  ["Days within daily limit", control.daysWithLimit ? `${fmt(control.dailyLimitPct, 0)}% of ${control.daysWithLimit}` : "no daily limit goal"],
-                  ["Commitments broken", control.commitmentsBroken],
-                  ["Unplanned sessions", control.sessionsWithPlanAnswer ? `${fmt(control.unintendedPct, 0)}% of ${control.sessionsWithPlanAnswer} answered` : "not answered"],
-                  ["Unsuccessful attempts to stop (in sessions)", control.totalStopAttempts],
-                  ["Postponed stopping", control.postponedStopping],
-                  ["Cancelled plans", control.cancelledPlans],
-                  ["Sacrificed sleep", control.sacrificedSleep],
-                  ["Postponed study or work", control.postponedStudyWork],
-                  ["Average difficulty stopping", fmt(control.avgDifficultyStopping, 1, "/10")],
-                ].map(([k, v]) => (
-                  <tr key={String(k)} className="border-b last:border-0"><td className="py-1.5 pr-3 text-muted-foreground">{k}</td><td className="py-1.5 text-right tabular">{v}</td></tr>
-                ))}
-              </tbody>
-            </table>
+      <Section title="History and comparison" description="Every saved estimate is kept, including when scores improve. Compare across weeks, months, quarters or years.">
+        <HistoryComparison history={history} />
+        {history.length > 0 && (
+          <div className="mt-4 space-y-2">
+            {history.map((h) => (
+              <details key={h.id} className="rounded-lg border">
+                <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-5 gap-y-1 px-3 py-2.5 text-sm">
+                  <span className="font-medium">{formatDate(h.assessment_date)}</span>
+                  <span>{categoryOf(h) ? CATEGORY_NAME[categoryOf(h)!] : "No estimate"}</span>
+                  <span className="text-muted-foreground">overall {h.overall_score == null ? "—" : round(Number(h.overall_score), 0)}</span>
+                  <span className="text-muted-foreground">confidence {h.confidence ?? "—"}</span>
+                  <span className="text-xs text-muted-foreground">{h.formula_version}</span>
+                </summary>
+                <div className="space-y-3 border-t px-3 py-3">
+                  <ReportView report={h.report_json ?? {}} />
+                  {!Object.keys(h.report_json ?? {}).length && <p className="text-sm text-muted-foreground">{h.level_change_reason}</p>}
+                  <DeleteButton action={deleteRecord.bind(null, "severity", h.id)} what="this saved estimate (only if it was saved by mistake — history is otherwise kept)" />
+                </div>
+              </details>
+            ))}
           </div>
         )}
-        <HowCalculated>
-          <p>Score = average of whichever of these have data: % of sessions within their intended duration; % of consumption days within your daily-limit goal; % of sessions without a broken commitment; % of sessions that were planned.</p>
-          <p>Recording a session never lowers the score by itself, and with no sessions there is no score. Abstinence is not rewarded automatically.</p>
-        </HowCalculated>
-        <div className="mt-6 border-t pt-4">
-          <h3 className="mb-3 text-sm font-medium">Save a control snapshot</h3>
-          <ControlSnapshotForm />
-          {controls.length > 0 && (
-            <ul className="mt-4 divide-y text-sm">
-              {controls.slice(0, 8).map((c) => (
-                <li key={c.id} className="flex flex-wrap justify-between gap-2 py-2">
-                  <span>{formatDate(c.period_start)} – {formatDate(c.period_end)}</span>
-                  <span className="text-muted-foreground tabular">score {fmt(c.control_score, 0)} · {c.commitments_broken} broken · {c.unsuccessful_control_attempts} failed attempts</span>
-                </li>
-              ))}
-            </ul>
-          )}
+        {!history.length && <EmptyState title="No saved estimates yet" description="Save one when you have a few weeks of data. A weekly or fortnightly rhythm works well." />}
+      </Section>
+
+      <Section title="Clinical screening pathway (information only)" description="Source: World Health Organization, ICD-11, code 6C72 Compulsive sexual behaviour disorder (CSBD). Paraphrased; no diagnosis is made here.">
+        <div className="space-y-3 text-sm">
+          <p>In ICD-11, CSBD describes a <strong>persistent pattern of failure to control intense, repetitive sexual impulses or urges</strong>, resulting in repetitive sexual behaviour over an extended period (for example six months or more), that causes <strong>marked distress or significant impairment</strong> in personal, family, social, educational, occupational or other important areas of life. Features can include the behaviour becoming a central focus to the point of neglecting health, other interests or responsibilities; many unsuccessful efforts to reduce it; and continuing despite adverse consequences or little satisfaction.</p>
+          <p>Distress that is entirely about moral judgement or disapproval of sexual interests is not enough on its own, and the amount of pornography watched — hours alone — does not establish CSBD. A qualified clinician has to assess the criteria in the context of your whole life.</p>
+          <p className="font-medium">What in your records relates to these themes (for a conversation with a professional, not a verdict):</p>
+          <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
+            <li>Failure to control: loss of control {round(preview.scores.loss_of_control, 0) ?? "—"}, repeated unsuccessful attempts {round(preview.scores.control_attempts, 0) ?? "—"} (0–100).</li>
+            <li>Central focus / neglect: functional impairment {round(preview.scores.functional_impairment, 0) ?? "—"}, sexual preoccupation {round(preview.scores.sexual_preoccupation, 0) ?? "—"}.</li>
+            <li>Continuing despite consequences: compulsive-pattern indicators {round(preview.scores.compulsive_pattern, 0) ?? "—"}.</li>
+            <li>Duration: the estimate covers {settings.assessmentWindowDays} days; your historical baseline (Settings → Baseline) describes earlier periods.</li>
+            <li>Distress: recorded separately in the daily check-in (“distress about my consumption”).</li>
+          </ul>
+          <p className="text-muted-foreground">No validated screening questionnaire is included in this app. If one is used, it should be in its original wording and scoring, with the permissions it requires, and read together with a professional.</p>
         </div>
       </Section>
 
-      <Section title="Level history" description="Every saved self-assessment is kept, including when scores improve.">
-        {history.length === 0 ? (
-          <EmptyState title="No saved self-assessments yet" description="Save one when you have a few weeks of data. A weekly rhythm works well." />
-        ) : (
-          <div className="space-y-2">
-            {history.map((h, i) => {
-              const prev = history[i + 1];
-              const cur = dimensionScoresOf(h);
-              const old = prev ? dimensionScoresOf(prev) : null;
-              return (
-                <details key={h.id} className="rounded-lg border">
-                  <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-5 gap-y-1 px-3 py-2.5 text-sm">
-                    <span className="font-medium">{formatDate(h.assessment_date)}</span>
-                    <span>{h.overall_monitoring_level ? `Level ${h.overall_monitoring_level}` : "No level"}</span>
-                    <span className="text-muted-foreground">previous: {h.previous_level ?? "—"}</span>
-                    <span className="text-muted-foreground">overall {fmt(h.overall_score, 1)}</span>
-                    <Change current={h.overall_score == null ? null : Number(h.overall_score)} previous={prev?.overall_score == null ? null : Number(prev.overall_score)} goodWhen="lower" />
-                  </summary>
-                  <div className="space-y-3 border-t px-3 py-3 text-sm">
-                    <p className="text-muted-foreground">{h.level_change_reason}</p>
-                    <table className="w-full">
-                      <tbody>
-                        {DIMENSIONS.map((d) => (
-                          <tr key={d.key} className="border-b last:border-0">
-                            <td className="py-1 pr-3">{d.label}</td>
-                            <td className="py-1 text-right tabular">{fmt(cur[d.key], 1)}</td>
-                            <td className="py-1 pl-3 text-right">{old && <Change current={cur[d.key]} previous={old[d.key]} goodWhen={IMPROVEMENT_WHEN_LOWER.includes(d.key) ? "lower" : "neutral"} />}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                    {h.observations.length > 0 && <ul className="list-disc space-y-0.5 pl-5 text-xs text-muted-foreground">{h.observations.map((o) => <li key={o}>{o}</li>)}</ul>}
-                  </div>
-                </details>
-              );
-            })}
-          </div>
-        )}
-      </Section>
-
-      <Section title="The five monitoring levels">
+      <Section title="The five estimated categories">
         <ol className="space-y-3">
           {LEVELS.map((l) => (
-            <li key={l.level} className={cn("rounded-lg border p-3 text-sm", savedLevel?.overall_monitoring_level === l.level && "border-primary")}>
-              <div className="font-medium">Level {l.level} — {l.name}</div>
+            <li key={l.level} className={cn("rounded-lg border p-3 text-sm", saved && categoryOf(saved) === l.key && "border-primary")}>
+              <div className="font-medium">{l.name}</div>
               <p className="text-muted-foreground">{l.description}</p>
             </li>
           ))}
         </ol>
+        <p className="mt-3 text-xs text-muted-foreground">These categories are monitoring estimates, not validated clinical severity stages.</p>
       </Section>
     </div>
   );
 }
 
 export default function Page() {
-  return <ClientPage load={load} title={"Self-assessment"} />;
+  return <ClientPage load={load} title={"Estimated assessment"} />;
 }

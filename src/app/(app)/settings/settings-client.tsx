@@ -41,14 +41,14 @@ export function SettingsForm({ initial }: { initial: SettingsInput }) {
         </div>
       </FormSection>
 
-      <FormSection title="Self-assessment rules" description="Minimum observation requirements before a monitoring level is assigned or changed.">
+      <FormSection title="Estimated assessment rules" description="Minimum observation requirements before an estimated category is assigned or changed.">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <NumberField control={control} name="assessmentWindowDays" label="Look-back window" suffix="days" min={14} max={90} />
           <NumberField control={control} name="minCheckins" label="Minimum check-ins" min={1} max={90} />
           <NumberField control={control} name="minObservedDays" label="Minimum recorded days" min={1} max={90} />
-          <NumberField control={control} name="minDimensions" label="Minimum dimensions" min={3} max={8} />
+          <NumberField control={control} name="minDimensions" label="Minimum dimensions (of 14)" min={3} max={14} />
           <NumberField control={control} name="questionnaireMaxAgeDays" label="Questionnaire max age" suffix="days" min={7} max={180} />
-          <NumberField control={control} name="minDaysBetweenLevelChanges" label="Days between level changes" min={0} max={90} />
+          <NumberField control={control} name="minDaysBetweenLevelChanges" label="Days between category changes" min={0} max={90} />
           <NumberField control={control} name="levelHysteresis" label="Boundary margin" suffix="points" min={0} max={10} step={0.5} />
           <NumberField control={control} name="consumptionCeilingMinutes" label="Daily volume ceiling" suffix="min" min={30} max={1440} hint="Average daily minutes that count as 100 for consumption intensity." />
         </div>

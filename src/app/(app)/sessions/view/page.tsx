@@ -34,7 +34,7 @@ async function load({ params }: PageArgs) {
           intended_duration: s.intended_duration, difficulty_stopping: s.difficulty_stopping, lost_track_of_time: s.lost_track_of_time,
           motivations: s.motivations, motivation_other: s.motivation_other, planned: s.planned, stop_attempts: s.stop_attempts,
           postponed_stopping: s.postponed_stopping, cancelled_plans: s.cancelled_plans, sacrificed_sleep: s.sacrificed_sleep,
-          postponed_study_work: s.postponed_study_work, broke_commitment: s.broke_commitment, notes: s.notes,
+          postponed_study_work: s.postponed_study_work, broke_commitment: s.broke_commitment, max_duration: s.max_duration, limit_reflection: s.limit_reflection, notes: s.notes,
         }}
       />
     </>

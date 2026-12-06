@@ -5,6 +5,9 @@ import type { Questionnaire } from "@/lib/questionnaires";
 import { formatDate } from "@/lib/dates";
 import { deleteRecord } from "@/app/actions/records";
 import { DeleteButton } from "@/components/delete-button";
+import { LinkButton } from "@/components/page";
+
+const EDIT_PATH = { emotional: "/attachment/new", identity: "/identity/new", dependency: "/dependency/new", functional: "/impact/new" } as const;
 
 export function AssessmentHistory<T extends { id: string; assessment_date: string; created_at: string }>({
   rows, columns, questionnaire, getAnswers, kind,
@@ -48,7 +51,10 @@ export function AssessmentHistory<T extends { id: string; assessment_date: strin
                   </div>
                 );
               })}
-              <DeleteButton action={deleteRecord.bind(null, kind, r.id)} what="this assessment" />
+              <div className="flex gap-2">
+                <LinkButton href={`${EDIT_PATH[kind]}?edit=${r.id}`} variant="outline" size="sm">Correct answers</LinkButton>
+                <DeleteButton action={deleteRecord.bind(null, kind, r.id)} what="this assessment" />
+              </div>
             </div>
           </details>
         );

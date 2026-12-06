@@ -7,9 +7,11 @@
 
 import { useState } from "react";
 import {
-  Bar, BarChart, CartesianGrid, Legend, Line, LineChart, PolarAngleAxis, PolarGrid, PolarRadiusAxis,
+  Bar, BarChart, Brush, CartesianGrid, Legend, Line, LineChart, PolarAngleAxis, PolarGrid, PolarRadiusAxis,
   Radar, RadarChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
+import type { MouseHandlerDataParam } from "recharts/types/synchronisation/types";
+import { cn } from "@/lib/utils";
 import { Table2, LineChart as LineIcon } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
@@ -21,6 +23,8 @@ export interface SeriesDef {
 
 type Row = Record<string, string | number | null>;
 
+export type Granularity = "day" | "week" | "month";
+
 const AXIS = { fill: "var(--axis)", fontSize: 11 };
 
 function fmtVal(v: unknown, unit?: string, digits = 1) {
@@ -30,11 +34,12 @@ function fmtVal(v: unknown, unit?: string, digits = 1) {
   return `${Number.isInteger(n) ? n : n.toFixed(digits)}${unit ?? ""}`;
 }
 
-function TooltipBox({ active, payload, label, unit }: { active?: boolean; payload?: { name?: string; value?: unknown; color?: string; dataKey?: string }[]; label?: string; unit?: string }) {
+function TooltipBox({ active, payload, label, unit, clickHint }: { active?: boolean; payload?: { name?: string; value?: unknown; color?: string; dataKey?: string }[]; label?: string; unit?: string; clickHint?: string }) {
   if (!active || !payload?.length) return null;
   return (
     <div className="rounded-lg border bg-popover px-3 py-2 text-xs shadow-md">
       <div className="mb-1 font-medium text-foreground">{label}</div>
+      {clickHint && <div className="mb-1 text-[10px] text-muted-foreground">{clickHint}</div>}
       {payload.map((p) => (
         <div key={p.dataKey} className="flex items-center gap-2 text-muted-foreground">
           <span className="inline-block size-2.5 rounded-sm" style={{ background: p.color }} aria-hidden />
@@ -69,7 +74,7 @@ function DataTable({ data, series, xLabel, unit }: { data: Row[]; series: Series
   );
 }
 
-export function ChartCard({ title, description, children, table, empty, emptyText = "No data recorded in this period yet." }: { title: string; description?: React.ReactNode; children: React.ReactNode; table?: React.ReactNode; empty?: boolean; emptyText?: string }) {
+export function ChartCard({ title, description, children, table, empty, emptyText = "No data recorded in this period yet.", tools }: { title: string; description?: React.ReactNode; children: React.ReactNode; table?: React.ReactNode; empty?: boolean; emptyText?: string; tools?: React.ReactNode }) {
   const [showTable, setShowTable] = useState(false);
   return (
     <Card className="min-w-0">
@@ -78,11 +83,14 @@ export function ChartCard({ title, description, children, table, empty, emptyTex
           <CardTitle className="text-sm font-medium">{title}</CardTitle>
           {description && <CardDescription className="text-xs">{description}</CardDescription>}
         </div>
+        <div className="flex shrink-0 items-center gap-1">
+        {tools}
         {table && !empty && (
           <button type="button" onClick={() => setShowTable((v) => !v)} className="rounded-md p-1.5 text-muted-foreground hover:bg-muted" aria-label={showTable ? "Show chart" : "Show table"} title={showTable ? "Show chart" : "Show table"}>
             {showTable ? <LineIcon className="size-4" /> : <Table2 className="size-4" />}
           </button>
         )}
+        </div>
       </CardHeader>
       <CardContent>
         {empty ? <div className="flex h-48 items-center justify-center text-sm text-muted-foreground">{emptyText}</div> : showTable ? table : children}
@@ -95,8 +103,14 @@ function hasData(data: Row[], series: SeriesDef[]) {
   return data.some((r) => series.some((s) => r[s.key] != null && Number(r[s.key]) !== 0));
 }
 
+/**
+ * Interactive time chart: hover details, click-through to the underlying records,
+ * a brush to zoom into a date range, legend toggles to compare series, and an
+ * optional day/week/month switch.
+ */
 export function TimeChart({
   title, description, data, series, kind = "line", unit, yMax, stacked, height = 220, xLabel = "Period", emptyText,
+  onPointClick, clickHint, variants, defaultGranularity, brush,
 }: {
   title: string;
   description?: React.ReactNode;
@@ -109,33 +123,74 @@ export function TimeChart({
   height?: number;
   xLabel?: string;
   emptyText?: string;
+  /** Called with the clicked row (e.g. to open that day's sessions). */
+  onPointClick?: (row: Row, granularity?: Granularity) => void;
+  clickHint?: string;
+  /** Alternative data per granularity; shows a Day/Week/Month switch. */
+  variants?: Partial<Record<Granularity, Row[]>>;
+  defaultGranularity?: Granularity;
+  /** Show a range brush (defaults to on for more than 24 points). */
+  brush?: boolean;
 }) {
-  const empty = !hasData(data, series);
+  const [gran, setGran] = useState<Granularity | null>(defaultGranularity ?? null);
+  const [hidden, setHidden] = useState<string[]>([]);
+  const rows = (gran && variants?.[gran]) || data;
+  const empty = !hasData(rows, series);
   const legend = series.length >= 2;
+  const shownSeries = series.filter((s) => !hidden.includes(s.key));
+  const showBrush = brush ?? rows.length > 24;
+  const handleClick = onPointClick
+    ? (state: MouseHandlerDataParam) => {
+        const i = Number(state?.activeIndex ?? state?.activeTooltipIndex);
+        if (Number.isInteger(i) && rows[i]) onPointClick(rows[i], gran ?? defaultGranularity);
+      }
+    : undefined;
+  const toggle = (key: string) => setHidden((h) => (h.includes(key) ? h.filter((k) => k !== key) : series.length - h.length > 1 ? [...h, key] : h));
+
+  const tools = variants ? (
+    <div role="tablist" aria-label="Granularity" className="inline-flex rounded-md border p-0.5">
+      {(["day", "week", "month"] as const).filter((g) => variants[g]).map((g) => (
+        <button key={g} role="tab" aria-selected={(gran ?? defaultGranularity) === g} onClick={() => setGran(g)}
+          className={cn("rounded px-1.5 py-0.5 text-[11px] text-muted-foreground", (gran ?? defaultGranularity) === g && "bg-muted font-medium text-foreground")}>
+          {g === "day" ? "Daily" : g === "week" ? "Weekly" : "Monthly"}
+        </button>
+      ))}
+    </div>
+  ) : undefined;
+
   const common = (
     <>
       <CartesianGrid vertical={false} stroke="var(--grid)" />
       <XAxis dataKey="label" tick={AXIS} tickLine={false} axisLine={false} minTickGap={16} />
       <YAxis tick={AXIS} tickLine={false} axisLine={false} width={34} domain={yMax != null ? [0, yMax] : [0, "auto"]} allowDecimals />
-      <Tooltip content={<TooltipBox unit={unit} />} cursor={kind === "bar" ? { fill: "var(--grid)" } : { stroke: "var(--axis)", strokeDasharray: "3 3" }} />
-      {legend && <Legend iconType="square" iconSize={9} wrapperStyle={{ fontSize: 11, color: "var(--axis)" }} />}
+      <Tooltip content={<TooltipBox unit={unit} clickHint={onPointClick ? clickHint ?? "Click to open the records" : undefined} />} cursor={kind === "bar" ? { fill: "var(--grid)" } : { stroke: "var(--axis)", strokeDasharray: "3 3" }} />
+      {legend && (
+        <Legend
+          iconType="square" iconSize={9} wrapperStyle={{ fontSize: 11, color: "var(--axis)", cursor: "pointer" }}
+          onClick={(e) => { const k = (e as { dataKey?: unknown }).dataKey; if (typeof k === "string") toggle(k); }}
+          formatter={(value, entry) => <span style={{ opacity: hidden.includes(String((entry as { dataKey?: unknown }).dataKey)) ? 0.4 : 1 }}>{value}</span>}
+        />
+      )}
+      {showBrush && <Brush dataKey="label" height={18} travellerWidth={8} stroke="var(--axis)" fill="var(--card)" />}
     </>
   );
   return (
-    <ChartCard title={title} description={description} empty={empty} emptyText={emptyText} table={<DataTable data={data} series={series} xLabel={xLabel} unit={unit} />}>
-      <div style={{ height }} role="img" aria-label={`${title} chart. Use the table button for the values.`}>
+    <ChartCard title={title} description={description} empty={empty} emptyText={emptyText} tools={tools}
+      table={<DataTable data={rows} series={series} xLabel={gran ? (gran === "day" ? "Day" : gran === "week" ? "Week of" : "Month") : xLabel} unit={unit} />}>
+      <div style={{ height: height + (showBrush ? 24 : 0) }} role="img" aria-label={`${title} chart. Use the table button for the values.${legend ? " Click a legend entry to hide or show a series." : ""}`} className={onPointClick ? "cursor-pointer" : undefined}>
         <ResponsiveContainer width="100%" height="100%">
           {kind === "bar" ? (
-            <BarChart data={data} barCategoryGap="20%">
+            <BarChart data={rows} barCategoryGap="20%" onClick={handleClick}>
               {common}
-              {series.map((s, i) => (
+              {series.map((s) => (
                 <Bar
                   key={s.key}
                   dataKey={s.key}
                   name={s.label}
                   fill={s.color}
+                  hide={hidden.includes(s.key)}
                   stackId={stacked ? "a" : undefined}
-                  radius={stacked ? (i === series.length - 1 ? [4, 4, 0, 0] : [0, 0, 0, 0]) : [4, 4, 0, 0]}
+                  radius={stacked ? (s.key === shownSeries.at(-1)?.key ? [4, 4, 0, 0] : [0, 0, 0, 0]) : [4, 4, 0, 0]}
                   stroke="var(--card)"
                   strokeWidth={stacked ? 1 : 0}
                   maxBarSize={36}
@@ -144,10 +199,10 @@ export function TimeChart({
               ))}
             </BarChart>
           ) : (
-            <LineChart data={data}>
+            <LineChart data={rows} onClick={handleClick}>
               {common}
               {series.map((s) => (
-                <Line key={s.key} type="monotone" dataKey={s.key} name={s.label} stroke={s.color} strokeWidth={2} dot={{ r: 2.5, fill: s.color, strokeWidth: 0 }} activeDot={{ r: 4, stroke: "var(--card)", strokeWidth: 2 }} connectNulls={false} isAnimationActive={false} />
+                <Line key={s.key} type="monotone" dataKey={s.key} name={s.label} hide={hidden.includes(s.key)} stroke={s.color} strokeWidth={2} dot={{ r: 2.5, fill: s.color, strokeWidth: 0 }} activeDot={{ r: 4, stroke: "var(--card)", strokeWidth: 2 }} connectNulls={false} isAnimationActive={false} />
               ))}
             </LineChart>
           )}

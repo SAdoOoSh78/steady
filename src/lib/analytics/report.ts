@@ -5,9 +5,11 @@ import {
   addDays, addMonths, dateOfTimestamp, eachDay, type ISODate, monthEnd, monthStart, quarterStart, weekStart, yearStart,
 } from "../dates";
 import type {
-  DailyCheckin, DependencyAssessment, EmotionalAssessment, FunctionalImpact, Goal,
-  IdentityAssessment, SeverityAssessment, Session, UrgeEvent, IntrusiveThought,
+  Activity, ActivityCategory, DailyCheckin, DependencyAssessment, EmotionalAssessment, FunctionalImpact, Goal,
+  IdentityAssessment, SeverityAssessment, Session, UrgeEvent, IntrusiveThought, UserPreferences,
 } from "../types";
+import { summariseRoutine } from "../planner/summary";
+import { categoryOf, CATEGORY_NAME } from "./severity";
 import { computeControl } from "./control";
 import { compareSessionTypes } from "./comparison";
 import { consumptionFrequency, inRange } from "./consumption";
@@ -43,6 +45,10 @@ export interface ReportData {
   severity: SeverityAssessment[];
   goals: Goal[];
   tz: string;
+  /** Planner data, when available. */
+  activities?: Activity[];
+  categories?: ActivityCategory[];
+  preferences?: UserPreferences | null;
 }
 
 export interface PeriodSummary {
@@ -83,6 +89,25 @@ export interface PeriodSummary {
   delayedBedtimes: number;
   monitoringLevel: number | null;
   monitoringLevelDate: string | null;
+  estimatedCategory: string | null;
+  estimatedConfidence: string | null;
+  sleepNightsMeetingMinimum: number | null;
+  routine: {
+    plannedMinutes: number;
+    completedMinutes: number;
+    adherence: number | null;
+    studyPlanned: number;
+    studyDone: number;
+    workDone: number;
+    exerciseDone: number;
+    displacedMinutes: number;
+    displacedActivities: number;
+    unrecorded: number;
+    unavoidable: number;
+    plannedConsumptionMinutes: number;
+    plannedSessions: number;
+    unplannedSessions: number;
+  } | null;
   goals: { title: string; met: number; evaluated: number; successRate: number | null; detail: string }[];
 }
 
@@ -156,6 +181,20 @@ export function summarisePeriod(d: ReportData, start: ISODate, end: ISODate): Pe
     delayedBedtimes: c.filter((x) => x.consumption_delayed_bedtime).length,
     monitoringLevel: sev?.overall_monitoring_level ?? null,
     monitoringLevelDate: sev?.assessment_date ?? null,
+    estimatedCategory: sev && categoryOf(sev) ? CATEGORY_NAME[categoryOf(sev)!] : null,
+    estimatedConfidence: sev?.confidence ?? null,
+    sleepNightsMeetingMinimum: d.preferences ? c.filter((x) => x.sleep_duration != null && x.sleep_duration >= d.preferences!.min_sleep_minutes).length : null,
+    routine: (() => {
+      if (!d.activities || !d.categories || !d.preferences) return null;
+      const r = summariseRoutine({ activities: d.activities, categories: d.categories, sessions: d.sessions, checkins: d.checkins, prefs: d.preferences, tz: d.tz, now: new Date().toISOString() }, start, end);
+      if (!r.plannedTotal && !r.completedTotal && !r.consumption.plannedSessions) return null;
+      return {
+        plannedMinutes: r.plannedTotal, completedMinutes: r.completedTotal, adherence: r.adherence,
+        studyPlanned: r.planned.study, studyDone: r.completed.study, workDone: r.completed.work, exerciseDone: r.completed.exercise,
+        displacedMinutes: r.displacedMinutes, displacedActivities: r.displacedActivities, unrecorded: r.counts.unrecorded, unavoidable: r.deviations.unavoidable,
+        plannedConsumptionMinutes: r.consumption.plannedMinutes, plannedSessions: r.consumption.plannedSessions, unplannedSessions: r.consumption.unplannedSessions,
+      };
+    })(),
     goals: evaluateGoals(d.goals, d.sessions, d.checkins, start, end)
       .filter((g) => g.evaluated > 0)
       .map((g) => ({ title: g.title, met: g.met, evaluated: g.evaluated, successRate: round(g.successRate, 0), detail: g.detail })),
@@ -196,12 +235,15 @@ export function buildReport(d: ReportData, period: ReportPeriod, start: ISODate,
     { label: "Identity attachment", current: current.identityAttachment, previous: previous.identityAttachment, unit: "/10" },
     { label: "Functional impact", current: current.functionalOverall, previous: previous.functionalOverall, unit: "/100" },
     { label: "Average sleep", current: current.avgSleepMinutes == null ? null : round(current.avgSleepMinutes / 60, 1), previous: previous.avgSleepMinutes == null ? null : round(previous.avgSleepMinutes / 60, 1), unit: "h" },
+    { label: "Schedule adherence", current: current.routine?.adherence ?? null, previous: previous.routine?.adherence ?? null, unit: "%" },
+    { label: "Time displaced by consumption", current: current.routine ? round(current.routine.displacedMinutes / 60, 1) : null, previous: previous.routine ? round(previous.routine.displacedMinutes / 60, 1) : null, unit: "h" },
   ];
 
   const dataWarnings: string[] = [];
   if (current.checkinCoveragePct < 70) dataWarnings.push(`Only ${current.checkinsCompleted} of ${current.days} daily check-ins were completed (${current.checkinCoveragePct}%). Lower numbers may reflect missing records rather than change.`);
   if (previous.checkinsCompleted < current.checkinsCompleted * 0.5 && current.checkinsCompleted > 0) dataWarnings.push("The previous period has far fewer check-ins, so comparisons with it are less reliable.");
   if (current.observedDays === 0) dataWarnings.push("No sessions or check-ins were recorded in this period.");
+  if (current.routine && current.routine.unrecorded > 0) dataWarnings.push(`${current.routine.unrecorded} planned block(s) have no recorded outcome; they are left out of adherence, not counted as missed.`);
 
   const s = inRange(d.sessions, (x) => x.session_date, start, end);
   return { period, current, previous, changes, comparison: compareSessionTypes(s, d.checkins), dataWarnings };

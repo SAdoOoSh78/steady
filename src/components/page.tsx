@@ -51,13 +51,26 @@ export function Section({ title, description, actions, children, className }: { 
   );
 }
 
-export function StatCard({ label, value, sub, className }: { label: string; value: React.ReactNode; sub?: React.ReactNode; className?: string }) {
-  return (
-    <div className={cn("rounded-xl border bg-card p-4", className)}>
-      <div className="text-xs font-medium text-muted-foreground">{label}</div>
+export function StatCard({ label, value, sub, className, href, how }: { label: string; value: React.ReactNode; sub?: React.ReactNode; className?: string; href?: string; how?: string }) {
+  const body = (
+    <>
+      <div className="flex items-start justify-between gap-2 text-xs font-medium text-muted-foreground">
+        <span>{label}</span>
+        {how && (
+          <span className="group/how relative" onClick={(e) => e.preventDefault()}>
+            <Info className="size-3.5" aria-label={`How is "${label}" calculated?`} tabIndex={0} />
+            <span role="tooltip" className="pointer-events-none invisible absolute top-5 right-0 z-50 w-60 rounded-md border bg-popover px-2.5 py-1.5 text-[11px] font-normal text-popover-foreground opacity-0 shadow-md group-hover/how:visible group-hover/how:opacity-100 group-focus-within/how:visible group-focus-within/how:opacity-100">{how}</span>
+          </span>
+        )}
+      </div>
       <div className="mt-1.5 text-2xl font-semibold tracking-tight tabular">{value}</div>
       {sub && <div className="mt-1 text-xs text-muted-foreground">{sub}</div>}
-    </div>
+    </>
+  );
+  return href ? (
+    <Link href={href} className={cn("block rounded-xl border bg-card p-4 transition-colors hover:border-primary/40 hover:bg-muted/30", className)}>{body}</Link>
+  ) : (
+    <div className={cn("rounded-xl border bg-card p-4", className)}>{body}</div>
   );
 }
 

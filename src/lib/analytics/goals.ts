@@ -126,6 +126,12 @@ export function evaluateGoal(goal: Goal, sessions: Session[], checkins: DailyChe
       const met = days.length - [...failed].filter((d) => observed.has(d)).length;
       return result("day", days.length, met, `${met} of ${days.length} recorded days without reported interference.`);
     }
+    case "break_period": {
+      // Only recorded days count: a day without any record is not evidence of a kept break.
+      const days = [...observed].sort();
+      const met = days.filter((d) => !byDate.has(d)).length;
+      return result("day", days.length, met, `${met} of ${days.length} recorded days during the break without consumption.`);
+    }
   }
 }
 

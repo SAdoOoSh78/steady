@@ -53,7 +53,7 @@ async function load() {
         <p className="text-muted-foreground">
           No current scores are assigned from your history. After this step you will be asked to complete four initial
           assessments (emotional attachment, identity, dependency and functional impact) and start daily check-ins.
-          Monitoring levels only appear once enough real data exists.
+          Estimated assessments only appear once enough real data exists.
         </p>
       </section>
 

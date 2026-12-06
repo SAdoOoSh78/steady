@@ -1,174 +1,114 @@
 "use client";
 
 import { ClientPage, type PageArgs } from "@/components/client-page";
-import Link from "next/link";
-import { CalendarCheck, CircleCheck, Plus, Zap } from "lucide-react";
 import {
-  getCheckins, getContext, getDependency, getEarliestDate, getEmotional, getFunctional, getIdentity, getSessions, getSeverity, getUrges,
+  getActivities, getCategories, getCheckins, getContext, getDependency, getEarliestDate, getEmotional, getFunctional, getGoals, getIdentity,
+  getPreferences, getSessions, getSeverity, getUrges,
 } from "@/lib/data";
-import { bucketFor, dateOfTimestamp, formatDate, formatHours, formatMinutes, parseRange, RANGE_LABELS, rangeBounds } from "@/lib/dates";
+import { addDays, bucketFor, bucketKeys, dateOfTimestamp, eachDay, formatDate, formatHours, formatMinutes, parseRange, RANGE_LABELS, rangeBounds, weekStart } from "@/lib/dates";
 import { averageSeries, consumptionSeries, dashboardStats, durationDistribution } from "@/lib/analytics/consumption";
 import { generateInsights } from "@/lib/analytics/insights";
 import { assessmentSeries } from "@/lib/analytics/series";
+import { computeControl } from "@/lib/analytics/control";
 import { impactCategory, IMPACT_CATEGORY_LABEL } from "@/lib/analytics/questionnaire-scoring";
 import { mean, round } from "@/lib/analytics/stats";
-import { LEVELS } from "@/lib/analytics/severity";
+import { categoryOf, CATEGORY_NAME } from "@/lib/analytics/severity";
+import { fromWall } from "@/lib/planner/recurrence";
+import { summariseRoutine } from "@/lib/planner/summary";
+import { fmt } from "@/components/page";
+import { Dashboard, type CardDef, type ChartDef } from "./dashboard";
 import { SERIES } from "@/lib/domain";
-import { TimeChart } from "@/components/charts";
-import { EmptyState, fmt, HowCalculated, LinkButton, PageHeader, RangeTabs, Section, StatCard, StatGrid } from "@/components/page";
 
 async function load({ searchParams }: PageArgs) {
   const { tz, today } = await getContext();
   const range = parseRange((await searchParams).range);
-  const [sessions, checkins, urges, emotional, identity, dependency, functional, severity, earliest] = await Promise.all([
-    getSessions(), getCheckins(), getUrges(), getEmotional(), getIdentity(), getDependency(), getFunctional(), getSeverity(), getEarliestDate(),
+  const [sessions, checkins, urges, emotional, identity, dependency, functional, severity, earliest, goals, prefs, categories] = await Promise.all([
+    getSessions(), getCheckins(), getUrges(), getEmotional(), getIdentity(), getDependency(), getFunctional(), getSeverity(), getEarliestDate(), getGoals(), getPreferences(), getCategories(),
   ]);
   const { start, end } = rangeBounds(range, today, earliest);
+  const activities = await getActivities({ fromIso: fromWall(`${start}T00:00`, tz), toIso: fromWall(`${addDays(end, 1)}T00:00`, tz) });
   const bucket = bucketFor(start, end);
   const st = dashboardStats(sessions, checkins, today, start, end);
+  const now = new Date().toISOString();
 
   const inR = <T extends { assessment_date: string }>(rows: T[]) => rows.filter((r) => r.assessment_date >= start && r.assessment_date <= end);
-  const latest = <T,>(rows: T[]) => rows[0] ?? null; // data layer returns newest first
   const emoAvg = mean(inR(emotional).map((e) => Number(e.emotional_attachment_score)));
   const idAvg = mean(inR(identity).map((e) => Number(e.identity_attachment_score)));
-  const lastEmo = latest(emotional), lastId = latest(identity), lastFun = latest(functional);
-  const lastSev = severity.find((s) => s.overall_monitoring_level != null);
-  const todayCheckin = checkins.find((c) => c.checkin_date === today);
+  const lastEmo = emotional[0] ?? null, lastId = identity[0] ?? null, lastDep = dependency[0] ?? null, lastFun = functional[0] ?? null;
+  const lastSev = severity.find((s) => s.overall_monitoring_level != null) ?? null;
+  const control = computeControl(sessions, goals, start, end);
+  const week = summariseRoutine({ activities, categories, sessions, checkins, prefs, tz, now }, weekStart(today), today);
+  const rangeRoutine = summariseRoutine({ activities, categories, sessions, checkins, prefs, tz, now }, start, end);
+  const reliance = lastDep ? round(mean([lastDep.emotional_reliance_score, lastDep.reward_comparison_score, lastDep.perceived_need_score].map(Number)), 1) : null;
 
-  const initialMissing = [
-    !emotional.length && { href: "/attachment/new", label: "Emotional attachment" },
-    !identity.length && { href: "/identity/new", label: "Identity attachment" },
-    !dependency.length && { href: "/identity/dependency/new", label: "Dependency and reliance" },
-    !functional.length && { href: "/impact/new", label: "Functional impact" },
-  ].filter(Boolean) as { href: string; label: string }[];
+  const cards: CardDef[] = [
+    { key: "today", label: "Today", value: formatHours(st.minutesToday), sub: "consumption", href: `/sessions?date=${today}`, how: "Total duration of sessions recorded with today's date." },
+    { key: "week", label: "This week", value: formatHours(st.minutesThisWeek), sub: `${st.sessionsThisWeek} sessions since Monday`, href: `/sessions?from=${weekStart(today)}&to=${today}`, how: "Sum of session durations from Monday to today." },
+    { key: "month", label: "This month", value: formatHours(st.minutesThisMonth), sub: "consumption", how: "Sum of session durations from the 1st of the month to today." },
+    { key: "sessions", label: "Sessions", value: st.rangeSessions, sub: RANGE_LABELS[range], href: "/sessions", how: "Number of recorded sessions in the selected period." },
+    { key: "avg", label: "Average session", value: formatMinutes(st.avgSessionMinutes), sub: RANGE_LABELS[range], how: "Mean duration of sessions in the selected period." },
+    { key: "longest", label: "Longest session", value: formatMinutes(st.longestSession?.duration_minutes), sub: st.longestSession ? formatDate(st.longestSession.session_date) : "none recorded", href: st.longestSession ? `/sessions/view?id=${st.longestSession.id}` : undefined },
+    { key: "orgasm", label: "Orgasm sessions", value: st.orgasmSessions, sub: RANGE_LABELS[range], href: "/sessions/analysis" },
+    { key: "gooning", label: "Gooning (no orgasm)", value: st.goonSessions, sub: RANGE_LABELS[range], href: "/sessions/analysis" },
+    { key: "urge", label: "Urge intensity", value: fmt(st.avgUrge, 1, "/10"), sub: `check-ins (${st.checkinsInRange} of ${st.daysInRange} days)`, href: "/urges", how: "Average 'sexual urges' rating in daily check-ins. Days without a check-in are left out, not counted as 0." },
+    { key: "intrusive", label: "Intrusive thoughts", value: fmt(st.avgIntrusive, 1, "/10"), sub: "average intensity", href: "/urges", how: "Average intrusive-thought intensity in daily check-ins." },
+    { key: "emotional", label: "Emotional attachment", value: fmt(emoAvg ?? (lastEmo ? Number(lastEmo.emotional_attachment_score) : null), 1, "/10"), sub: emoAvg != null ? "average in range" : lastEmo ? `last: ${formatDate(lastEmo.assessment_date)}` : "not assessed yet", href: "/attachment", how: "Average of all 15 emotional attachment items (0–10)." },
+    { key: "identity", label: "Identity attachment", value: fmt(idAvg ?? (lastId ? Number(lastId.identity_attachment_score) : null), 1, "/10"), sub: idAvg != null ? "average in range" : lastId ? `last: ${formatDate(lastId.assessment_date)}` : "not assessed yet", href: "/identity", how: "Average of the 7 identity items (0–10)." },
+    { key: "reliance", label: "Psychological reliance", value: fmt(reliance, 1, "/10"), sub: lastDep ? `last: ${formatDate(lastDep.assessment_date)}` : "not assessed yet", href: "/dependency", how: "Average of emotional reliance, reward comparison and perceived need from the latest dependency assessment." },
+    { key: "stopping", label: "Difficulty stopping", value: fmt(st.avgDifficultyStopping, 1, "/10"), sub: "sessions average", href: "/control", how: "Average 'difficulty stopping' rating of sessions in the period." },
+    { key: "control", label: "Personal control score", value: control.controlScore == null ? "—" : `${fmt(control.controlScore, 0)}/100`, sub: control.sessions ? `${control.exceededIntended} over intention` : "no sessions in range", href: "/control", how: "Average of: % within intended duration, % days within daily limit, % without a broken commitment, % planned. No sessions = no score." },
+    { key: "functional", label: "Functional impact", value: lastFun?.overall_impact == null ? "—" : `${round(Number(lastFun.overall_impact), 0)}/100`, sub: lastFun ? IMPACT_CATEGORY_LABEL[impactCategory(Number(lastFun.overall_impact))!] : "not assessed yet", href: "/impact", how: "Average of the applicable domain scores (each = mean item × 10)." },
+    { key: "severity", label: "Estimated profile", value: lastSev && categoryOf(lastSev) ? CATEGORY_NAME[categoryOf(lastSev)!] : "—", sub: lastSev ? `${formatDate(lastSev.assessment_date)} · ${lastSev.confidence ?? "—"} confidence` : "needs more data", href: "/assessment", how: "The latest saved estimated assessment. A monitoring estimate, not a diagnosis." },
+    { key: "adherence", label: "Schedule adherence (week)", value: week.adherence == null ? "—" : `${week.adherence}%`, sub: week.counts.unrecorded ? `${week.counts.unrecorded} block(s) without a status` : `${formatHours(week.completedTotal)} done of ${formatHours(week.plannedTotal)}`, href: "/planner/week", how: "Minutes done (capped at plan) ÷ planned minutes of blocks with a recorded outcome; unavoidable changes excluded." },
+    { key: "planned", label: "Planned vs actual (week)", value: `${formatHours(week.consumption.actualMinutes)} / ${formatHours(week.consumption.plannedMinutes)}`, sub: `${week.consumption.unplannedSessions} unplanned session(s)`, href: "/planner/week", how: "Recorded consumption this week compared with planned (optional) session time in the planner." },
+    { key: "sleep", label: "Sleep", value: st.avgSleepMinutes == null ? "—" : formatHours(st.avgSleepMinutes), sub: "average per night (check-ins)", href: "/checkin" },
+  ];
 
-  const insights = generateInsights({ sessions, checkins, emotional, start, end });
-
-  // ---- chart data --------------------------------------------------------
   const typeSeries = [
     { key: "orgasmHours", label: "Orgasm", color: SERIES[1] },
     { key: "goonHours", label: "Gooning", color: SERIES[2] },
     { key: "otherHours", label: "Other", color: SERIES[3] },
   ];
-  const daily = consumptionSeries(sessions, start, end, bucket);
-  const weekly = consumptionSeries(sessions, start, end, "week");
-  const monthly = consumptionSeries(sessions, start, end, "month");
   const sessionsInRange = sessions.filter((s) => s.session_date >= start && s.session_date <= end);
-  const dist = durationDistribution(sessionsInRange);
-  const byType = [
-    { label: "Orgasm", sessions: st.orgasmSessions },
-    { label: "Gooning", sessions: st.goonSessions },
-    { label: "Other", sessions: st.otherSessions },
-  ];
   const urgeEventsByDate = urges.map((u) => ({ date: dateOfTimestamp(u.occurred_at, tz), intensity: u.intensity }));
   const urgeCheckin = averageSeries(checkins, (c) => c.checkin_date, { checkin: (c) => c.urge_score }, start, end, bucket);
   const urgeEvents = averageSeries(urgeEventsByDate, (u) => u.date, { events: (u) => u.intensity }, start, end, bucket);
-  const urgeData = urgeCheckin.map((p, i) => ({ ...p, events: urgeEvents[i].events }));
-  const thoughts = averageSeries(checkins, (c) => c.checkin_date, { intensity: (c) => c.intrusive_thought_score, frequency: (c) => c.thought_frequency }, start, end, bucket);
-  const emoSeries = assessmentSeries(emotional, { score: (e) => e.emotional_attachment_score }, start, end);
-  const idSeries = assessmentSeries(identity, { score: (e) => e.identity_attachment_score }, start, end);
-  const depSeries = assessmentSeries(dependency, {
-    preoccupation: (d) => d.preoccupation_score, reliance: (d) => d.emotional_reliance_score, reward: (d) => d.reward_comparison_score, need: (d) => d.perceived_need_score,
-  }, start, end);
-  const funSeries = assessmentSeries(functional, { overall: (f) => f.overall_impact }, start, end);
-  const xLabel = bucket === "day" ? "Day" : bucket === "week" ? "Week of" : "Month";
+  const sessionsByType = (t: string) => sessionsInRange.filter((s) => s.session_type === t);
+  const controlWeekly = bucketKeys(start, end, "week").map((w) => ({ key: w, label: formatDate(w, "d MMM"), score: computeControl(sessions, goals, w, addDays(w, 6)).controlScore }));
+  const plannedActual = eachDay(start, end).map((d) => {
+    const day = summariseRoutine({ activities, categories, sessions, checkins: [], prefs, tz, now }, d, d);
+    return { key: d, label: formatDate(d, "d MMM"), planned: day.consumption.plannedMinutes ? round(day.consumption.plannedMinutes / 60, 2) : null, actual: round(day.consumption.actualMinutes / 60, 2) };
+  });
 
-  const longest = st.longestSession;
-  const sleepImpact = lastFun?.sleep_impact;
+  const charts: ChartDef[] = [
+    { key: "consumption", title: "Consumption hours", kind: "bar", stacked: true, unit: "h", series: typeSeries, data: consumptionSeries(sessions, start, end, bucket), defaultGranularity: bucket,
+      variants: { day: consumptionSeries(sessions, start, end, "day"), week: consumptionSeries(sessions, start, end, "week"), month: consumptionSeries(sessions, start, end, "month") }, clickToSessions: true },
+    { key: "planned", title: "Planned versus actual consumption", description: "Hours per day: planned (optional) sessions in the planner vs recorded sessions. No plan = gap.", kind: "bar", unit: "h", data: plannedActual, series: [{ key: "planned", label: "Planned", color: SERIES[7] }, { key: "actual", label: "Actual", color: SERIES[2] }], clickToSessions: true, gran: "day" },
+    { key: "distribution", title: "Session duration distribution", kind: "bar", stacked: true, xLabel: "Duration", data: durationDistribution(sessionsInRange), series: [{ key: "orgasm", label: "Orgasm", color: SERIES[1] }, { key: "gooning", label: "Gooning", color: SERIES[2] }, { key: "other", label: "Other", color: SERIES[3] }] },
+    { key: "types", title: "Orgasm versus gooning", description: "Sessions and hours by type.", kind: "bar", xLabel: "Type", data: ["orgasm", "gooning", "other"].map((t) => ({ label: t === "orgasm" ? "Orgasm" : t === "gooning" ? "Gooning" : "Other", sessions: sessionsByType(t).length, hours: round(sessionsByType(t).reduce((a, s) => a + s.duration_minutes, 0) / 60, 1) })), series: [{ key: "sessions", label: "Sessions", color: SERIES[1] }, { key: "hours", label: "Hours", color: SERIES[2] }] },
+    { key: "urges", title: "Urge intensity", description: "Daily check-in rating and the average of logged urge events.", yMax: 10, data: urgeCheckin.map((p, i) => ({ ...p, events: urgeEvents[i].events })), series: [{ key: "checkin", label: "Check-in", color: SERIES[1] }, { key: "events", label: "Urge events", color: SERIES[2] }], clickToSessions: true, gran: bucket },
+    { key: "thoughts", title: "Intrusive thoughts", yMax: 10, data: averageSeries(checkins, (c) => c.checkin_date, { intensity: (c) => c.intrusive_thought_score, frequency: (c) => c.thought_frequency }, start, end, bucket), series: [{ key: "intensity", label: "Intensity", color: SERIES[1] }, { key: "frequency", label: "Frequency", color: SERIES[2] }] },
+    { key: "emotional", title: "Emotional attachment", description: "One point per assessment.", yMax: 10, xLabel: "Assessment", data: assessmentSeries(emotional, { score: (e) => e.emotional_attachment_score, companionship: (e) => e.companionship_score }, start, end), series: [{ key: "score", label: "Overall", color: SERIES[1] }, { key: "companionship", label: "Companionship", color: SERIES[2] }], emptyText: "No emotional attachment assessment in this period." },
+    { key: "identity", title: "Identity attachment", description: "One point per assessment.", yMax: 10, xLabel: "Assessment", data: assessmentSeries(identity, { score: (e) => e.identity_attachment_score }, start, end), series: [{ key: "score", label: "Identity attachment", color: SERIES[1] }], emptyText: "No identity assessment in this period." },
+    { key: "dependency", title: "Dependency indicators", description: "Four separate dimensions, one point per assessment.", yMax: 10, xLabel: "Assessment", data: assessmentSeries(dependency, { preoccupation: (d) => d.preoccupation_score, reliance: (d) => d.emotional_reliance_score, reward: (d) => d.reward_comparison_score, need: (d) => d.perceived_need_score }, start, end), series: [{ key: "preoccupation", label: "Preoccupation", color: SERIES[1] }, { key: "reliance", label: "Emotional reliance", color: SERIES[2] }, { key: "reward", label: "Reward comparison", color: SERIES[3] }, { key: "need", label: "Perceived need", color: SERIES[4] }], emptyText: "No dependency assessment in this period." },
+    { key: "control", title: "Loss of control", description: "Personal control score per week (higher = more control). Weeks without sessions have no score.", yMax: 100, xLabel: "Week of", data: controlWeekly, series: [{ key: "score", label: "Control score", color: SERIES[1] }], clickToSessions: true, gran: "week" },
+    { key: "functional", title: "Functional impact", description: "One point per assessment.", yMax: 100, xLabel: "Assessment", data: assessmentSeries(functional, { overall: (f) => f.overall_impact, sleep: (f) => f.sleep_impact, education: (f) => f.education_impact }, start, end), series: [{ key: "overall", label: "Overall", color: SERIES[1] }, { key: "sleep", label: "Sleep", color: SERIES[2] }, { key: "education", label: "Education", color: SERIES[3] }], emptyText: "No functional impact assessment in this period." },
+  ];
+
+  const initialMissing = [
+    !emotional.length && { href: "/attachment/new", label: "Emotional attachment" },
+    !identity.length && { href: "/identity/new", label: "Identity attachment" },
+    !dependency.length && { href: "/dependency/new", label: "Dependency" },
+    !functional.length && { href: "/impact/new", label: "Functional impact" },
+  ].filter(Boolean) as { href: string; label: string }[];
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Dashboard"
-        description={`Overview for ${formatDate(start)} – ${formatDate(end)}. Only recorded data is used; days without records are not treated as zero.`}
-        actions={
-          <>
-            <LinkButton href="/sessions/new"><Plus aria-hidden /> Session</LinkButton>
-            <LinkButton href="/checkin" variant="outline"><CalendarCheck aria-hidden /> Check-in</LinkButton>
-            <LinkButton href="/urges/urge/new" variant="outline"><Zap aria-hidden /> Urge</LinkButton>
-          </>
-        }
-      />
-
-      {initialMissing.length > 0 && (
-        <Section title="Complete your initial assessments" description="No current scores were assigned from your history. These give the first real measurements.">
-          <div className="flex flex-wrap gap-2">
-            {initialMissing.map((m) => <LinkButton key={m.href} href={m.href} variant="secondary" size="sm">{m.label}</LinkButton>)}
-          </div>
-        </Section>
-      )}
-
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2 text-sm">
-          {todayCheckin ? (
-            <span className="inline-flex items-center gap-1.5 text-muted-foreground"><CircleCheck className="size-4 text-[color:var(--status-good)]" aria-hidden /> Today&apos;s check-in done</span>
-          ) : (
-            <Link href="/checkin" className="text-primary hover:underline">Today&apos;s check-in is not done yet</Link>
-          )}
-        </div>
-        <RangeTabs current={range} basePath="/dashboard" />
-      </div>
-
-      <StatGrid>
-        <StatCard label="Today" value={formatHours(st.minutesToday)} sub="consumption" />
-        <StatCard label="This week" value={formatHours(st.minutesThisWeek)} sub={`${st.sessionsThisWeek} sessions since Monday`} />
-        <StatCard label="This month" value={formatHours(st.minutesThisMonth)} sub="consumption" />
-        <StatCard label="Average session" value={formatMinutes(st.avgSessionMinutes)} sub={`${st.rangeSessions} sessions · ${RANGE_LABELS[range]}`} />
-        <StatCard label="Longest session" value={formatMinutes(longest?.duration_minutes)} sub={longest ? formatDate(longest.session_date) : "none recorded"} />
-        <StatCard label="Orgasm sessions" value={st.orgasmSessions} sub={RANGE_LABELS[range]} />
-        <StatCard label="Gooning (no orgasm)" value={st.goonSessions} sub={RANGE_LABELS[range]} />
-        <StatCard label="Urge intensity" value={fmt(st.avgUrge, 1, "/10")} sub={`daily check-ins (${st.checkinsInRange})`} />
-        <StatCard label="Intrusive thoughts" value={fmt(st.avgIntrusive, 1, "/10")} sub="average intensity" />
-        <StatCard label="Difficulty stopping" value={fmt(st.avgDifficultyStopping, 1, "/10")} sub="sessions average" />
-        <StatCard label="Emotional attachment" value={fmt(emoAvg ?? (lastEmo ? Number(lastEmo.emotional_attachment_score) : null), 1, "/10")} sub={emoAvg != null ? "average in range" : lastEmo ? `last: ${formatDate(lastEmo.assessment_date)}` : "not assessed yet"} />
-        <StatCard label="Identity attachment" value={fmt(idAvg ?? (lastId ? Number(lastId.identity_attachment_score) : null), 1, "/10")} sub={idAvg != null ? "average in range" : lastId ? `last: ${formatDate(lastId.assessment_date)}` : "not assessed yet"} />
-        <StatCard label="Sleep" value={st.avgSleepMinutes == null ? "—" : formatHours(st.avgSleepMinutes)} sub={sleepImpact != null ? `sleep impact ${round(Number(sleepImpact), 0)}/100` : "average per night"} />
-        <StatCard label="Functional impact" value={lastFun?.overall_impact == null ? "—" : `${round(Number(lastFun.overall_impact), 0)}/100`} sub={lastFun ? IMPACT_CATEGORY_LABEL[impactCategory(Number(lastFun.overall_impact))!] : "not assessed yet"} />
-        <StatCard label="Monitoring level" value={lastSev ? `Level ${lastSev.overall_monitoring_level}` : "—"} sub={lastSev ? LEVELS[lastSev.overall_monitoring_level! - 1].name : "needs more data"} />
-      </StatGrid>
-
-      <Section title="Observations" description="Neutral, generated only from your records. Each shows the numbers behind it. Associations are not causes.">
-        {insights.length ? (
-          <ul className="space-y-3">
-            {insights.map((i) => (
-              <li key={i.id} className="text-sm">
-                <p>{i.text}</p>
-                <p className="text-xs text-muted-foreground">{i.evidence}</p>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <EmptyState title="Not enough data for observations yet" description="Observations appear once there are enough sessions and check-ins in this period and the one before it to compare." />
-        )}
-        <HowCalculated>
-          <p>Changes compare this period with the equally long period before it. A change counts when it is at least 10% (or 0.5 points on a 0–10 scale); otherwise it is described as roughly unchanged. Each observation needs a minimum amount of data and is omitted otherwise.</p>
-        </HowCalculated>
-      </Section>
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        <TimeChart title={`Consumption hours by ${bucket}`} data={daily} series={typeSeries} kind="bar" stacked unit="h" xLabel={xLabel} />
-        <TimeChart title="Weekly consumption hours" data={weekly} series={typeSeries} kind="bar" stacked unit="h" xLabel="Week of" />
-        <TimeChart title="Monthly consumption hours" data={monthly} series={typeSeries} kind="bar" stacked unit="h" xLabel="Month" />
-        <TimeChart
-          title="Session duration distribution"
-          data={dist}
-          series={[{ key: "orgasm", label: "Orgasm", color: SERIES[1] }, { key: "gooning", label: "Gooning", color: SERIES[2] }, { key: "other", label: "Other", color: SERIES[3] }]}
-          kind="bar" stacked xLabel="Duration"
-        />
-        <TimeChart title="Orgasm vs non-orgasm sessions" data={byType} series={[{ key: "sessions", label: "Sessions", color: SERIES[1] }]} kind="bar" xLabel="Type" />
-        <TimeChart title="Urge intensity" description="Daily check-in rating and the average of logged urge events." data={urgeData} series={[{ key: "checkin", label: "Check-in", color: SERIES[1] }, { key: "events", label: "Urge events", color: SERIES[2] }]} yMax={10} xLabel={xLabel} />
-        <TimeChart title="Intrusive thoughts" data={thoughts} series={[{ key: "intensity", label: "Intensity", color: SERIES[1] }, { key: "frequency", label: "Frequency", color: SERIES[2] }]} yMax={10} xLabel={xLabel} />
-        <TimeChart title="Emotional attachment" description="One point per assessment." data={emoSeries} series={[{ key: "score", label: "Emotional attachment", color: SERIES[1] }]} yMax={10} xLabel="Assessment" emptyText="No emotional attachment assessment in this period." />
-        <TimeChart title="Identity attachment" description="One point per assessment." data={idSeries} series={[{ key: "score", label: "Identity attachment", color: SERIES[1] }]} yMax={10} xLabel="Assessment" emptyText="No identity assessment in this period." />
-        <TimeChart
-          title="Dependency indicators" description="Four separate dimensions, one point per assessment."
-          data={depSeries}
-          series={[{ key: "preoccupation", label: "Preoccupation", color: SERIES[1] }, { key: "reliance", label: "Emotional reliance", color: SERIES[2] }, { key: "reward", label: "Reward comparison", color: SERIES[3] }, { key: "need", label: "Perceived need", color: SERIES[4] }]}
-          yMax={10} xLabel="Assessment" emptyText="No dependency assessment in this period."
-        />
-        <TimeChart title="Functional impact" description="Overall score, one point per assessment." data={funSeries} series={[{ key: "overall", label: "Overall impact", color: SERIES[1] }]} yMax={100} xLabel="Assessment" emptyText="No functional impact assessment in this period." />
-      </div>
-    </div>
+    <Dashboard
+      range={range} start={start} end={end} cards={cards} charts={charts} hidden={prefs.dashboard_hidden}
+      insights={generateInsights({ sessions, checkins, emotional, start, end })}
+      todayCheckin={checkins.some((c) => c.checkin_date === today)} initialMissing={initialMissing}
+      routine={{ unrecorded: rangeRoutine.counts.unrecorded, displaced: rangeRoutine.displacedMinutes }}
+    />
   );
 }
 

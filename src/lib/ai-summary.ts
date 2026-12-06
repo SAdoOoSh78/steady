@@ -5,6 +5,10 @@ import { addDays, eachDay, weekdayIndex, weekStart, dateOfTimestamp, type ISODat
 import { WEEKDAYS, TRIGGER_LABEL } from "./domain";
 import type { DailyCheckin, Session, UrgeEvent } from "./types";
 import { compareSessionTypes } from "./analytics/comparison";
+import { summariseRoutine } from "./planner/summary";
+import { routineAnalytics } from "./analytics/routine";
+import { categoryOf, CATEGORY_NAME } from "./analytics/severity";
+import { GOAL_MODE_LABEL } from "./domain";
 import { computeControl } from "./analytics/control";
 import { evaluateGoals } from "./analytics/goals";
 import { mean, pearson, round, sum } from "./analytics/stats";
@@ -63,8 +67,32 @@ export function buildAiSummary(d: AllData, start: ISODate, end: ISODate, tz: str
 
   const durDiff = pearson(sessions.filter((s) => s.difficulty_stopping != null).map((s) => [s.duration_minutes, s.difficulty_stopping as number]));
 
+  const now = new Date().toISOString();
+  const routineInput = { activities: d.activities, categories: d.categories, sessions: d.sessions, checkins: d.checkins, prefs: d.preferences, tz, now };
+  const routine = summariseRoutine(routineInput, start, end);
+  const weeksOfRoutine: ISODate[] = [];
+  for (let w = weekStart(start); w <= end; w = addDays(w, 7)) weeksOfRoutine.push(w);
+  const ra = routineAnalytics({ sessions, checkins: d.checkins, activities: d.activities, categories: d.categories, emotional: d.emotional, prefs: d.preferences, tz, start, end });
+  const latestEstimate = d.severity.find((s) => s.overall_score != null) ?? null;
+
   return {
+    goal_mode: GOAL_MODE_LABEL[d.preferences.goal_mode],
     period: { start, end, days: eachDay(start, end).length, checkins_completed: checkins.length, days_with_sessions: new Set(sessions.map((s) => s.session_date)).size },
+    late_night_session_days: sessions.filter((s) => { const m = Number(s.start_time.slice(0, 2)) * 60 + Number(s.start_time.slice(3, 5)); return m >= 1320 || m < 300 || m + s.duration_minutes > 1440; }).length,
+    routine: {
+      planned_hours: r1(routine.plannedTotal / 60), completed_hours: r1(routine.completedTotal / 60), schedule_adherence_pct: routine.adherence,
+      study_hours_planned: r1(routine.planned.study / 60), study_hours_done: r1(routine.completed.study / 60), work_hours_done: r1(routine.completed.work / 60),
+      exercise_hours_done: r1(routine.completed.exercise / 60), displaced_by_consumption_hours: r1(routine.displacedMinutes / 60), activities_displaced: routine.displacedActivities,
+      unrecorded_blocks: routine.counts.unrecorded, unavoidable_changes: routine.deviations.unavoidable,
+      planned_session_hours: r1(routine.consumption.plannedMinutes / 60), planned_sessions: routine.consumption.plannedSessions, sessions_not_on_plan: routine.consumption.unplannedSessions,
+      weekly_targets_minutes: { study: d.preferences.weekly_study_target_minutes, work: d.preferences.weekly_work_target_minutes, min_sleep: d.preferences.min_sleep_minutes },
+      by_week: weeksOfRoutine.map((w) => { const x = summariseRoutine(routineInput, w, addDays(w, 6)); return { week_of: w, adherence_pct: x.adherence, study_hours: r1(x.completed.study / 60), displaced_hours: r1(x.displacedMinutes / 60) }; }),
+      associations: ra.findings.map((f) => ({ topic: f.title, n: f.n, r: f.r ?? null, groups: f.groups ? { a: f.groups.labelA, mean_a: f.groups.meanA, b: f.groups.labelB, mean_b: f.groups.meanB, unit: f.groups.unit, notable: f.groups.meaningful } : null })),
+    },
+    latest_estimated_assessment: latestEstimate ? {
+      date: latestEstimate.assessment_date, category: categoryOf(latestEstimate) ? CATEGORY_NAME[categoryOf(latestEstimate)!] : null, overall_0_100: Number(latestEstimate.overall_score),
+      confidence: latestEstimate.confidence, formula: latestEstimate.formula_version, dimensions_0_100: latestEstimate.dimension_scores,
+    } : null,
     weekly: weekly(sessions, checkins, start, end),
     by_weekday: byWeekday,
     urge_triggers: triggers,
@@ -82,7 +110,7 @@ export function buildAiSummary(d: AllData, start: ISODate, end: ISODate, tz: str
       identity_attachment_0_10: inR(d.identity).map((e) => ({ date: e.assessment_date, overall: Number(e.identity_attachment_score) })),
       dependency_0_10: inR(d.dependency).map((e) => ({ date: e.assessment_date, preoccupation: Number(e.preoccupation_score), emotional_reliance: Number(e.emotional_reliance_score), reward_comparison: Number(e.reward_comparison_score), perceived_need: Number(e.perceived_need_score) })),
       functional_impact_0_100: inR(d.functional).map((e) => ({ date: e.assessment_date, overall: e.overall_impact == null ? null : Number(e.overall_impact) })),
-      monitoring_levels: d.severity.filter((s) => s.assessment_date >= start && s.assessment_date <= end).map((s) => ({ date: s.assessment_date, level: s.overall_monitoring_level, overall_score: s.overall_score == null ? null : Number(s.overall_score) })),
+      estimated_assessments: d.severity.filter((s) => s.assessment_date >= start && s.assessment_date <= end).map((s) => ({ date: s.assessment_date, category: categoryOf(s) ? CATEGORY_NAME[categoryOf(s)!] : null, overall_score: s.overall_score == null ? null : Number(s.overall_score) })),
     },
   };
 }

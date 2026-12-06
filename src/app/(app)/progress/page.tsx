@@ -8,11 +8,13 @@ import {
 import { addDays, bucketFor, bucketKey, bucketKeys, bucketLabel, daysBetween, formatDate, formatMinutes, parseRange, rangeBounds } from "@/lib/dates";
 import { averageSeries, consumptionFrequency, inRange, previousPeriod } from "@/lib/analytics/consumption";
 import { evaluateGoals } from "@/lib/analytics/goals";
-import { assessmentSeries } from "@/lib/analytics/series";
 import { mean, round, sum } from "@/lib/analytics/stats";
 import { SERIES } from "@/lib/domain";
 import { Meter, TimeChart } from "@/components/charts";
 import { Change, EmptyState, fmt, HowCalculated, LinkButton, Notice, PageHeader, RangeTabs, Section, StatCard, StatGrid } from "@/components/page";
+import { computeControl } from "@/lib/analytics/control";
+import { ProgressTabs } from "./tabs";
+import { CompareChart, type Measure } from "./compare";
 
 async function load({ searchParams }: PageArgs) {
   const { today } = await getContext();
@@ -43,9 +45,32 @@ async function load({ searchParams }: PageArgs) {
     return { key: k, label: bucketLabel(k, bucket), days: f.consumptionDays, recorded: f.observedDays };
   });
   const sleep = averageSeries(checkins, (c) => c.checkin_date, { hours: (c) => (c.sleep_duration == null ? null : c.sleep_duration / 60) }, start, end, bucket);
-  const levels = [...severity].filter((s) => s.assessment_date >= start && s.overall_monitoring_level != null).reverse()
-    .map((s) => ({ key: s.assessment_date, label: formatDate(s.assessment_date, "d MMM yy"), level: s.overall_monitoring_level, overall: s.overall_score == null ? null : Number(s.overall_score) }));
-  const controlSeries = assessmentSeries(controls, { score: (c) => c.control_score }, start, end);
+  const levels = [...severity].filter((s) => s.assessment_date >= start && s.overall_score != null).reverse()
+    .map((s) => ({ key: s.assessment_date, label: formatDate(s.assessment_date, "d MMM yy"), overall: Number(s.overall_score) }));
+  const controlSeries = keys.map((k, i) => {
+    const kEnd = i + 1 < keys.length ? addDays(keys[i + 1], -1) : end;
+    return { key: k, label: bucketLabel(k, bucket), score: computeControl(sessions, goals, k, kEnd).controlScore, snapshot: round(mean(controls.filter((c) => c.assessment_date >= k && c.assessment_date <= kEnd).map((c) => c.control_score)), 1) };
+  });
+
+  // Measures for the comparison chart, one value per bucket.
+  const perBucket = <T,>(rows: T[], getDate: (r: T) => string, get: (rs: T[]) => number | null) => keys.map((k, i) => {
+    const kEnd = i + 1 < keys.length ? addDays(keys[i + 1], -1) : end;
+    return get(rows.filter((r) => getDate(r) >= k && getDate(r) <= kEnd));
+  });
+  const measures: Measure[] = [
+    { key: "hours", label: "Consumption hours", scale: "index", values: perBucket(cur, (s) => s.session_date, (rs) => (rs.length || ckCur.length ? sum(rs.map((s) => s.duration_minutes)) / 60 : null)) },
+    { key: "urge", label: "Urge intensity", scale: "x10", values: perBucket(ckCur, (c) => c.checkin_date, (rs) => mean(rs.map((c) => c.urge_score))) },
+    { key: "intrusive", label: "Intrusive thoughts", scale: "x10", values: perBucket(ckCur, (c) => c.checkin_date, (rs) => mean(rs.map((c) => c.intrusive_thought_score))) },
+    { key: "stopping", label: "Difficulty stopping", scale: "x10", values: perBucket(cur, (s) => s.session_date, (rs) => mean(rs.map((s) => s.difficulty_stopping))) },
+    { key: "emptiness", label: "Post-session emptiness", scale: "x10", values: perBucket(cur, (s) => s.session_date, (rs) => mean(rs.map((s) => s.outcome?.emptiness))) },
+    { key: "loneliness", label: "Loneliness (check-ins)", scale: "x10", values: perBucket(ckCur, (c) => c.checkin_date, (rs) => mean(rs.map((c) => c.loneliness))) },
+    { key: "stress", label: "Stress (check-ins)", scale: "x10", values: perBucket(ckCur, (c) => c.checkin_date, (rs) => mean(rs.map((c) => c.stress))) },
+    { key: "sleepq", label: "Sleep quality", scale: "x10", values: perBucket(ckCur, (c) => c.checkin_date, (rs) => mean(rs.map((c) => c.sleep_quality))) },
+    { key: "concentration", label: "Concentration", scale: "x10", values: perBucket(ckCur, (c) => c.checkin_date, (rs) => mean(rs.map((c) => c.concentration))) },
+    { key: "control", label: "Personal control score", scale: "pct", values: controlSeries.map((c) => c.score) },
+    { key: "emotional", label: "Emotional attachment", scale: "x10", values: perBucket(emotional, (e) => e.assessment_date, (rs) => mean(rs.map((e) => Number(e.emotional_attachment_score)))) },
+    { key: "functional", label: "Functional impact", scale: "pct", values: perBucket(functional, (e) => e.assessment_date, (rs) => mean(rs.map((e) => Number(e.overall_impact)))) },
+  ];
 
   // ---- Indicator comparison and the "hours alone are not recovery" rule ----
   const hoursNow = sum(cur.map((s) => s.duration_minutes)) / 60;
@@ -70,6 +95,7 @@ async function load({ searchParams }: PageArgs) {
         description={`${formatDate(start)} – ${formatDate(end)}, compared with the same length of time before it (${formatDate(prev.start)} – ${formatDate(prev.end)}).`}
         actions={<LinkButton href="/progress/goals" variant="outline"><Target aria-hidden /> Manage goals</LinkButton>}
       />
+      <ProgressTabs />
       <RangeTabs current={range} basePath="/progress" />
 
       {coverage < 70 && <Notice tone="warning">Check-ins were completed on {coverage}% of days in this period. Lower numbers may reflect missing records rather than real change.</Notice>}
@@ -108,13 +134,15 @@ async function load({ searchParams }: PageArgs) {
         </HowCalculated>
       </Section>
 
+      <CompareChart labels={keys.map((k) => bucketLabel(k, bucket))} keys={keys} measures={measures} initial={["hours", "urge", "control"]} />
+
       <div className="grid gap-4 lg:grid-cols-2">
         <TimeChart title="Intended vs actual session length" description="Average over sessions that had an intended duration." data={intended} series={[{ key: "intended", label: "Intended", color: SERIES[1] }, { key: "actual", label: "Actual", color: SERIES[2] }]} kind="bar" unit=" min" xLabel={xLabel} />
         <TimeChart title="Average session duration" data={weeklyAvg} series={[{ key: "avg", label: "Average", color: SERIES[1] }]} unit=" min" xLabel={xLabel} />
         <TimeChart title="Consumption days" description="Days with consumption out of days recorded." data={freq} series={[{ key: "days", label: "Consumption days", color: SERIES[1] }, { key: "recorded", label: "Recorded days", color: SERIES[3] }]} kind="bar" xLabel={xLabel} />
         <TimeChart title="Sleep" data={sleep} series={[{ key: "hours", label: "Average sleep", color: SERIES[1] }]} unit="h" xLabel={xLabel} />
-        <TimeChart title="Personal control score" description="From saved control snapshots." data={controlSeries} series={[{ key: "score", label: "Control score", color: SERIES[1] }]} yMax={100} xLabel="Snapshot" emptyText="Save control snapshots on the Self-assessment page." />
-        <TimeChart title="Monitoring level" description="Saved self-assessments." data={levels} series={[{ key: "level", label: "Level", color: SERIES[1] }]} yMax={5} xLabel="Assessment" emptyText="No levels assigned in this period." />
+        <TimeChart title="Personal control score" description="Calculated from sessions per period, and the average of saved snapshots." data={controlSeries} series={[{ key: "score", label: "From sessions", color: SERIES[1] }, { key: "snapshot", label: "Snapshots", color: SERIES[2] }]} yMax={100} xLabel={xLabel} />
+        <TimeChart title="Estimated overall score" description="Saved estimated assessments (0–100)." data={levels} series={[{ key: "overall", label: "Overall estimate", color: SERIES[1] }]} yMax={100} xLabel="Assessment" emptyText="No saved estimates in this period." />
       </div>
     </div>
   );

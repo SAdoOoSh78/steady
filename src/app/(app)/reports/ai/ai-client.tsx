@@ -7,14 +7,18 @@ import { Button } from "@/components/ui/button";
 import { Field, NativeSelect, TextArea } from "@/components/form-controls";
 
 const PRESETS = [
-  "Which days have the highest consumption?",
-  "Which triggers are most frequently associated with urges?",
-  "Are gooning sessions associated with stronger post-session emptiness?",
-  "Is emotional attachment increasing or decreasing?",
-  "Does difficulty stopping correlate with session duration?",
-  "Is sleep worse during periods of increased consumption?",
-  "Are my personal control goals being maintained?",
-  "Is everyday functioning improving?",
+  "How has my consumption changed during the last month?",
+  "Am I losing more control over session duration?",
+  "Which triggers are most common?",
+  "How do orgasm and gooning sessions differ?",
+  "Is my emotional attachment increasing?",
+  "How much of my daily life revolves around femdom?",
+  "What is my current estimated severity profile?",
+  "Is consumption interfering with my study schedule?",
+  "What happens to my sleep after long sessions?",
+  "Am I meeting my intended limits?",
+  "Which areas show improvement?",
+  "Which areas show deterioration?",
 ];
 
 export function AiForm() {
