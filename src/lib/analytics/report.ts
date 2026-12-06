@@ -6,10 +6,11 @@ import {
 } from "../dates";
 import type {
   Activity, ActivityCategory, DailyCheckin, DependencyAssessment, EmotionalAssessment, FunctionalImpact, Goal,
-  IdentityAssessment, SeverityAssessment, Session, UrgeEvent, IntrusiveThought, UserPreferences,
+  IdentityAssessment, Screening, SeverityAssessment, Session, UrgeEvent, IntrusiveThought, UserPreferences,
 } from "../types";
 import { summariseRoutine } from "../planner/summary";
 import { categoryOf, CATEGORY_NAME } from "./severity";
+import { instrumentLabel } from "../instruments";
 import { computeControl } from "./control";
 import { compareSessionTypes } from "./comparison";
 import { consumptionFrequency, inRange } from "./consumption";
@@ -49,6 +50,8 @@ export interface ReportData {
   activities?: Activity[];
   categories?: ActivityCategory[];
   preferences?: UserPreferences | null;
+  /** Validated screening results and professional assessments, when available. */
+  screenings?: Screening[];
 }
 
 export interface PeriodSummary {
@@ -91,6 +94,8 @@ export interface PeriodSummary {
   monitoringLevelDate: string | null;
   estimatedCategory: string | null;
   estimatedConfidence: string | null;
+  /** Latest validated screening result per instrument up to the end of the period. */
+  screening: string[];
   sleepNightsMeetingMinimum: number | null;
   routine: {
     plannedMinutes: number;
@@ -183,6 +188,10 @@ export function summarisePeriod(d: ReportData, start: ISODate, end: ISODate): Pe
     monitoringLevelDate: sev?.assessment_date ?? null,
     estimatedCategory: sev && categoryOf(sev) ? CATEGORY_NAME[categoryOf(sev)!] : null,
     estimatedConfidence: sev?.confidence ?? null,
+    screening: [...new Map((d.screenings ?? [])
+      .filter((x) => x.kind !== "professional" && x.total != null && x.completed_on <= end)
+      .map((x) => [x.instrument, x] as const)).values()]
+      .map((x) => `${instrumentLabel(x.instrument)} ${round(Number(x.total), 0)}${x.cutoff != null ? ` (cut-off ${round(Number(x.cutoff), 0)}: ${x.positive ? "at or above" : "below"})` : ""}, ${x.completed_on}`),
     sleepNightsMeetingMinimum: d.preferences ? c.filter((x) => x.sleep_duration != null && x.sleep_duration >= d.preferences!.min_sleep_minutes).length : null,
     routine: (() => {
       if (!d.activities || !d.categories || !d.preferences) return null;

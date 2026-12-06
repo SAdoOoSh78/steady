@@ -3,8 +3,9 @@
 import { ClientPage, type PageArgs } from "@/components/client-page";
 import {
   getActivities, getCategories, getCheckins, getContext, getDependency, getEarliestDate, getEmotional, getFunctional, getGoals, getIdentity,
-  getPreferences, getSessions, getSeverity, getUrges,
+  getPreferences, getScreenings, getSessions, getSeverity, getUrges,
 } from "@/lib/data";
+import { instrumentLabel } from "@/lib/instruments";
 import { addDays, bucketFor, bucketKeys, dateOfTimestamp, eachDay, formatDate, formatHours, formatMinutes, parseRange, RANGE_LABELS, rangeBounds, weekStart } from "@/lib/dates";
 import { averageSeries, consumptionSeries, dashboardStats, durationDistribution } from "@/lib/analytics/consumption";
 import { generateInsights } from "@/lib/analytics/insights";
@@ -22,9 +23,10 @@ import { SERIES } from "@/lib/domain";
 async function load({ searchParams }: PageArgs) {
   const { tz, today } = await getContext();
   const range = parseRange((await searchParams).range);
-  const [sessions, checkins, urges, emotional, identity, dependency, functional, severity, earliest, goals, prefs, categories] = await Promise.all([
-    getSessions(), getCheckins(), getUrges(), getEmotional(), getIdentity(), getDependency(), getFunctional(), getSeverity(), getEarliestDate(), getGoals(), getPreferences(), getCategories(),
+  const [sessions, checkins, urges, emotional, identity, dependency, functional, severity, earliest, goals, prefs, categories, screenings] = await Promise.all([
+    getSessions(), getCheckins(), getUrges(), getEmotional(), getIdentity(), getDependency(), getFunctional(), getSeverity(), getEarliestDate(), getGoals(), getPreferences(), getCategories(), getScreenings(),
   ]);
+  const lastScreen = screenings.rows.find((s) => s.kind !== "professional" && s.total != null) ?? null;
   const { start, end } = rangeBounds(range, today, earliest);
   const activities = await getActivities({ fromIso: fromWall(`${start}T00:00`, tz), toIso: fromWall(`${addDays(end, 1)}T00:00`, tz) });
   const bucket = bucketFor(start, end);
@@ -58,7 +60,8 @@ async function load({ searchParams }: PageArgs) {
     { key: "stopping", label: "Difficulty stopping", value: fmt(st.avgDifficultyStopping, 1, "/10"), sub: "sessions average", href: "/control", how: "Average 'difficulty stopping' rating of sessions in the period." },
     { key: "control", label: "Personal control score", value: control.controlScore == null ? "—" : `${fmt(control.controlScore, 0)}/100`, sub: control.sessions ? `${control.exceededIntended} over intention` : "no sessions in range", href: "/control", how: "Average of: % within intended duration, % days within daily limit, % without a broken commitment, % planned. No sessions = no score." },
     { key: "functional", label: "Functional impact", value: lastFun?.overall_impact == null ? "—" : `${round(Number(lastFun.overall_impact), 0)}/100`, sub: lastFun ? IMPACT_CATEGORY_LABEL[impactCategory(Number(lastFun.overall_impact))!] : "not assessed yet", href: "/impact", how: "Average of the applicable domain scores (each = mean item × 10)." },
-    { key: "severity", label: "Estimated profile", value: lastSev && categoryOf(lastSev) ? CATEGORY_NAME[categoryOf(lastSev)!] : "—", sub: lastSev ? `${formatDate(lastSev.assessment_date)} · ${lastSev.confidence ?? "—"} confidence` : "needs more data", href: "/assessment", how: "The latest saved estimated assessment. A monitoring estimate, not a diagnosis." },
+    { key: "severity", label: "Monitoring estimate", value: lastSev && categoryOf(lastSev) ? CATEGORY_NAME[categoryOf(lastSev)!] : "—", sub: lastSev ? `${formatDate(lastSev.assessment_date)} · ${lastSev.confidence ?? "—"} confidence` : "needs more data", href: "/assessment", how: "The latest saved personal monitoring estimate (the app's own formula). Not a validated instrument and not a diagnosis." },
+    { key: "screening", label: "Validated screening", value: lastScreen ? `${instrumentLabel(lastScreen.instrument)} ${round(Number(lastScreen.total), 0)}` : "—", sub: lastScreen ? `${lastScreen.positive == null ? "no cut-off" : lastScreen.positive ? "at or above cut-off" : "below cut-off"} · ${formatDate(lastScreen.completed_on)}` : "not completed yet", href: "/assessment/screening", how: "Latest result of a published screening questionnaire (BPS, CSBD-19 or one entered from elsewhere). A screening result, not a diagnosis." },
     { key: "adherence", label: "Schedule adherence (week)", value: week.adherence == null ? "—" : `${week.adherence}%`, sub: week.counts.unrecorded ? `${week.counts.unrecorded} block(s) without a status` : `${formatHours(week.completedTotal)} done of ${formatHours(week.plannedTotal)}`, href: "/planner/week", how: "Minutes done (capped at plan) ÷ planned minutes of blocks with a recorded outcome; unavoidable changes excluded." },
     { key: "planned", label: "Planned vs actual (week)", value: `${formatHours(week.consumption.actualMinutes)} / ${formatHours(week.consumption.plannedMinutes)}`, sub: `${week.consumption.unplannedSessions} unplanned session(s)`, href: "/planner/week", how: "Recorded consumption this week compared with planned (optional) session time in the planner." },
     { key: "sleep", label: "Sleep", value: st.avgSleepMinutes == null ? "—" : formatHours(st.avgSleepMinutes), sub: "average per night (check-ins)", href: "/checkin" },

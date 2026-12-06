@@ -94,44 +94,53 @@ Calculated over sessions in a period. Components (each is shown separately):
 
 With no sessions in the period there is no score. Abstinence isn't rewarded automatically, and recording a session never lowers the score by itself.
 
-## Estimated assessment (`severity.ts`, formula version `severity-v2`)
+## Personal monitoring estimate (`severity.ts`, formula version `severity-v3`)
 
-A self-monitoring estimate, not a clinical instrument, a screening result or a diagnosis.
-Every saved estimate stores its `formula_version`, all 14 dimension scores, the inputs behind them and the written report.
-Changing a formula therefore never rewrites earlier estimates; v1 estimates (8 dimensions) stay readable, and their dimensions are mapped by meaning when compared.
+A personal monitoring estimate from the user's own records. It is **not** a validated instrument, **not** a screening result and **never** a diagnosis.
+Every saved estimate stores its `formula_version`, all dimension scores, each dimension's inputs, classification, confidence and explanation (`answers_json.dimensions`), the domain scores and the written report.
+Changing a formula therefore never rewrites earlier estimates. v1 (8 dimensions) and v2 (14 dimensions) estimates stay readable; their dimensions are mapped by meaning when compared.
+
+**Changes from v2:** gooning-related continuation is no longer a separate dimension — its measures are part of *Difficulty disengaging*, and only when there were gooning sessions. There are now four domains, per-dimension classification and confidence, plain-language explanations, and a comparison with validated screening results. An unused urge log no longer counts as "0 urges per day".
 
 **Window:** the last `assessmentWindowDays` days (default 28). Questionnaires count if they are no older than `questionnaireMaxAgeDays` (default 45).
 Every dimension is the **mean of its inputs that have data**, on a 0–100 scale. A dimension with no input data is **not scored**; it is never set to 0.
 
-| # | Dimension | Inputs (each 0–100) | Weight |
+| Dimension | Domain | Inputs (each 0–100) | Weight |
 |---|---|---|---|
-| 1 | Consumption intensity | consumption days ÷ recorded days × 100; average minutes per recorded day ÷ `consumptionCeilingMinutes` × 100 (capped); % sessions ≥ 3 h | 1.5 |
-| 2 | Sexual preoccupation | dependency preoccupation × 10; check-in urges × 10; check-in "desire to enter the femdom world" × 10; logged urge intensity × 10; logged urges per recorded day (3 or more = 100, only if any urges were logged) | 1.5 |
-| 3 | Compulsive-pattern indicators | % sessions over the intended duration; % consumption days with 2+ sessions; % sessions where time was lost track of; % logged urges that led to consumption (≥ 3 urges); % sessions that cost sleep, plans, study or work | 2 |
-| 4 | Loss of control | 100 − personal control score; check-in difficulty resisting × 10; latest control snapshot self-rated difficulty × 10 | 2 |
-| 5 | Difficulty stopping | session difficulty stopping × 10; post-session desire to continue × 10; unsuccessful stop attempts per session (3 = 100); % sessions where stopping was postponed | 1.5 |
-| 6 | Repeated unsuccessful control attempts | unsuccessful attempts in control snapshots (4 = 100); returned-after-attempt ÷ reduction attempts × 100; 100 − mean success rate of active goals; % sessions that broke a commitment | 1.5 |
-| 7 | Emotional attachment | emotional attachment score × 10 | 0.5 |
-| 8 | Companionship reliance | companionship score × 10; dependency item "fulfils my need for companionship" × 10; % sessions motivated by companionship, loneliness or comfort (≥ 3 sessions with motivations) | 0.5 |
-| 9 | Identity attachment | identity attachment score × 10 | 0.5 |
-| 10 | Psychological reliance | emotional reliance × 10; reward comparison × 10; emotional comfort score × 10; check-in desire for emotional comfort × 10 | 1 |
-| 11 | Perceived dependency | perceived need × 10; emotional separation × 10 | 1 |
-| 12 | Gooning-related continuation | over gooning sessions only: desire to return, desire to continue, wanting more stimulation, missing the fantasy world (each × 10); % gooning sessions over intention. **Not scored without gooning sessions.** | 1 |
-| 13 | Intrusive thoughts | check-in intensity, frequency, redirect difficulty and interference (each × 10); logged thought intensity × 10 | 1 |
-| 14 | Functional impairment | overall functional impact; % sessions that cost sleep or postponed study/work; % check-ins reporting interference (≥ 3 answered); planner time displaced by consumption ÷ planned time with a recorded outcome (≥ 120 min) | 2 |
+| Sexual preoccupation | Use | dependency preoccupation × 10; check-in urges × 10; check-in "desire to enter the femdom world" × 10; logged urge intensity × 10; logged urges per recorded day (3 or more = 100; only with ≥ 7 recorded days and at least one logged urge) | 1.5 |
+| Consumption intensity | Use | consumption days ÷ recorded days × 100; average minutes per recorded day ÷ `consumptionCeilingMinutes` × 100, capped (both need ≥ 7 recorded days); % sessions ≥ 3 h | 1.5 |
+| Compulsive-pattern indicators | Control | % sessions over the intended duration; % consumption days with 2+ sessions; % sessions where time was lost track of; % logged urges that led to consumption (≥ 3 urges); % sessions that cost sleep, plans, study or work | 2 |
+| Loss of control | Control | 100 − personal control score; check-in difficulty resisting × 10; latest control snapshot self-rated difficulty × 10 | 2 |
+| Unsuccessful attempts to reduce | Control | unsuccessful attempts in control snapshots (4 = 100); returned-after-attempt ÷ reduction attempts × 100; 100 − mean success rate of active goals; % sessions that broke a commitment | 1.5 |
+| Emotional attachment | Attachment | emotional attachment score × 10 | 0.5 |
+| Companionship | Attachment | companionship score × 10; dependency item "fulfils my need for companionship" × 10; % sessions motivated by companionship, loneliness or comfort (≥ 3 sessions with motivations) | 0.5 |
+| Identity attachment | Attachment | identity attachment score × 10 | 0.5 |
+| Psychological reliance | Attachment | emotional reliance × 10; reward comparison × 10; emotional comfort score × 10; check-in desire for emotional comfort × 10 | 1 |
+| Perceived dependency | Attachment | perceived need × 10; emotional separation × 10 | 1 |
+| Difficulty disengaging | Control | session difficulty stopping × 10; post-session desire to continue × 10; unsuccessful stop attempts per session (3 = 100); % sessions where stopping was postponed; **only if there were gooning sessions:** wanting to continue or return after gooning × 10, missing the fantasy world after gooning × 10 | 1.5 |
+| Intrusive thoughts | Use | check-in intensity, frequency, redirect difficulty and interference (each × 10); logged thought intensity × 10 | 1 |
+| Functional impairment | Impact | overall functional impact; % sessions that cost sleep or postponed study/work; % check-ins reporting interference (≥ 3 answered); planner time displaced by consumption ÷ planned time with a recorded outcome (≥ 120 min) | 2 |
+
+**Classification.** Each dimension, each domain (mean of its dimensions with data) and the overall score use the same bands: Minimal 0–19 · Mild 20–39 · Moderate 40–59 · High 60–79 · Very high 80–100.
+
+**Per-dimension confidence.** Each input contributes 0 if it has no data, otherwise min(1, observations ÷ observations needed). Observations needed: 14 for check-in ratings and recorded-day measures, 10 for session measures and logged urges, 5 for logged thoughts, 1 for a questionnaire, control snapshot, goal set or planner window. Dimension confidence = mean over its inputs × 100: high ≥ 70, moderate 40–69, low < 40, none when not scored.
+
+**Explanation.** Generated per dimension from its inputs: the band and score, how many measures had data, the two highest and the lowest measure with the records behind them ("7 of 12 sessions with an intention"), and how many inputs were not measured.
 
 **Overall** = weighted mean of the dimensions with data. Attachment dimensions weigh least, because strong attachment, interest or identity is not in itself harm.
+"High" additionally requires a control-related dimension (loss of control, unsuccessful attempts or difficulty disengaging) ≥ 50 **and** functional impairment ≥ 40; "Very high" requires ≥ 70 and ≥ 60. Otherwise the category is lowered one step at a time and the reason is recorded.
 
-**Categories** (bands on the overall score): Minimal indicators 0–19 · Mild 20–39 · Moderate 40–59 · High 60–79 · Very high 80–100.
-"High" additionally requires a control-related dimension (loss of control, control attempts or difficulty stopping) ≥ 50 **and** functional impairment ≥ 40; "Very high" requires ≥ 70 and ≥ 60. Otherwise the category is lowered one step at a time and the reason is recorded.
+**Profile statement.** One descriptive sentence from the domain scores, using fixed rules (for example control ≥ 60 and impact ≥ 40; attachment ≥ 60 with control and impact < 40, which states that attachment alone is not a sign of a disorder).
 
-**Progression rules** (Settings): at least `minCheckins` check-ins and `minObservedDays` recorded days in the window and at least `minDimensions` of 14 dimensions with data; at least `minDaysBetweenLevelChanges` days between changes; the overall score must clear a band boundary by `levelHysteresis` points. When a rule blocks a change, the previous category is kept and the reason is stored.
+**Progression rules** (Settings): at least `minCheckins` check-ins and `minObservedDays` recorded days in the window and at least `minDimensions` of 13 dimensions with data; at least `minDaysBetweenLevelChanges` days between changes; the overall score must clear a band boundary by `levelHysteresis` points. When a rule blocks a change, the previous category is kept and the reason is stored.
 
-**Confidence** = mean of: dimensions with data ÷ 14; check-ins ÷ (75% of window days), capped at 100%; recorded days ÷ window days; recent questionnaires ÷ 4. Below 50% = low, 50–74% = moderate, 75%+ = high.
+**Overall confidence** = mean of: the 13 dimension confidences (0 for unscored); check-ins ÷ (75% of window days), capped at 100%; recorded days ÷ window days; recent questionnaires ÷ 4. High ≥ 70, moderate 40–69, low < 40.
+
+**Comparison with validated screening** (never an input). For the latest BPS, CSBD-19 and PPCS-18 result: records are "high" when loss of control, unsuccessful attempts or compulsive-pattern indicators ≥ 60 or functional impairment ≥ 60, and "low" when all of those control dimensions are < 40 and impairment is < 40 or missing. Positive screen + high records, or negative screen + low records = consistent; the opposite combinations = differs (with the likely reasons); otherwise mid-range. Results older than six months are flagged.
 
 **Report** (stored with each estimate):
 
-- **Warnings:** dimensions ≥ 60, with their two strongest inputs as evidence.
+- **Warnings:** dimensions ≥ 60, with their confidence and their two strongest inputs as evidence.
 - **Protective factors:**
   - non-attachment dimensions below 25;
   - at least 50% of ≥ 5 logged urges resisted or redirected;
@@ -141,16 +150,23 @@ Every dimension is the **mean of its inputs that have data**, on a 0–100 scale
   - check-ins on ≥ 70% of days.
 - **Changes:** per dimension against the previous saved estimate. A change of less than 5 points is "stable". Emotional, companionship and identity attachment are reported as higher or lower, never as better or worse.
 - **Overall trend:** if consumption intensity is the only dimension that improved, the report says explicitly that lower consumption alone is not treated as overall improvement.
-- **Missing information**, **evidence from records** and **next steps**, adapted to your goal mode. A professional is suggested only at High or Very high.
+- **Missing information** (including low-confidence dimensions), **evidence from records**, **comparison with screening** and **next steps**, adapted to your goal mode. A professional is suggested only at High or Very high.
 
-**Clinical safeguards.** The page separates four things:
+## Validated screening instruments (`instruments.ts`)
 
-- self-reported indicators;
-- the estimate;
-- recognised clinical screening results, which are not implemented;
-- professional diagnosis, which only a clinician can make.
+Kept strictly apart from the monitoring estimate. Items, response values, scoring and cut-offs were checked against the full text of the published articles. No answers are imputed: an incomplete questionnaire has no total.
 
-The ICD-11 (6C72) information is paraphrased and maps your records to its themes without scoring a diagnosis.
+| Instrument | Items and scale | Total | Cut-off | Reported accuracy | Source |
+|---|---|---|---|---|---|
+| Brief Pornography Screen (BPS) | 5 items, last 6 months; 0 never, 1 occasionally, 2 very often | sum, 0–10 | ≥ 4 "possible problematic pornography use" | sensitivity 58.4%, specificity 90.5% (treatment-seeking men vs controls) | Kraus et al. (2020), *J Behav Addict* 9(2), 259–271, doi:10.1556/2006.2020.00038, CC BY-NC 4.0 |
+| Compulsive Sexual Behavior Disorder Scale (CSBD-19) | 19 items in 5 factors (control 3, salience 3, relapse 3, dissatisfaction 3, negative consequences 7); 1 totally disagree – 4 totally agree | sum, 19–76; factor sums shown descriptively | ≥ 50 "high risk of CSBD" | sensitivity 98.5%, specificity 99.1%, PPV 76.4% against a latent high-risk class in community samples | Bőthe et al. (2020), *J Behav Addict* 9(2), 247–258, doi:10.1556/2006.2020.00034, CC BY 4.0 |
+| PPCS-18 (total entered from elsewhere) | 18 items, 1 never – 7 all the time (not reproduced in the app) | 18–126 | ≥ 76 | — | Bőthe et al. (2018), *J Sex Res* 55(3), 395–406, doi:10.1080/00224499.2017.1291798 |
+
+Notes:
+
+- CSBD-19 items are shown grouped by factor (Table 2 of the article); the published respondent instructions include a definition of "sex" (Appendix 2) that could not be reproduced verbatim, so the instruction text is the app's own and is labelled as such.
+- PPCS-18 items are not reproduced because their full wording could not be verified from an openly accessible copy.
+- Professional assessments are stored exactly as the user reports them and are never combined with any score.
 
 ## Goals (`goals.ts`)
 

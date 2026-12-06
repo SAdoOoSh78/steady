@@ -5,7 +5,7 @@ import { refreshData } from "@/lib/refresh";
 import { z } from "zod";
 import {
   getActivities, getCategories, getCheckins, getContext, getControlAssessments, getDependency, getEmotional, getFunctional, getGoals,
-  getIdentity, getPreferences, getSessions, getSeverity, getThoughts, getUrges,
+  getIdentity, getPreferences, getScreenings, getSessions, getSeverity, getThoughts, getUrges,
 } from "@/lib/data";
 import { fromWall } from "@/lib/planner/recurrence";
 import { summariseRoutine } from "@/lib/planner/summary";
@@ -138,7 +138,7 @@ export async function runSelfAssessment(): Promise<ActionResult<{ level: number 
       confidence: r.confidence.level,
       confidence_score: r.confidence.score,
       report_json: r.report,
-      answers_json: { dimensions: r.dimensions, computedLevel: r.computedLevel, sufficiency: r.sufficiency, confidence: r.confidence },
+      answers_json: { dimensions: r.dimensions, domains: r.domains, computedLevel: r.computedLevel, sufficiency: r.sufficiency, confidence: r.confidence },
     });
     if (error) throw new Error(error.message);
     refresh();
@@ -152,10 +152,11 @@ export async function runSelfAssessment(): Promise<ActionResult<{ level: number 
 export async function previewSeverity() {
   const { settings, today, tz } = await getContext();
   const from = addDays(today, -Math.max(settings.assessmentWindowDays, 90));
-  const [sessions, checkins, urges, thoughts, emotional, identity, dependency, functional, controls, goals, previous, prefs, categories, activities] = await Promise.all([
+  const [sessions, checkins, urges, thoughts, emotional, identity, dependency, functional, controls, goals, previous, prefs, categories, activities, screenings] = await Promise.all([
     getSessions({ from }), getCheckins({ from }), getUrges(), getThoughts(), getEmotional(), getIdentity(), getDependency(), getFunctional(),
     getControlAssessments(), getGoals(), getSeverity(), getPreferences(), getCategories(),
     getActivities({ fromIso: fromWall(`${addDays(today, -(settings.assessmentWindowDays - 1))}T00:00`, tz), toIso: fromWall(`${addDays(today, 1)}T00:00`, tz) }),
+    getScreenings(),
   ]);
   const windowStart = addDays(today, -(settings.assessmentWindowDays - 1));
   const sched = summariseRoutine({ activities, categories, sessions, checkins, prefs, tz, now: new Date().toISOString() }, windowStart, today);
@@ -164,5 +165,6 @@ export async function previewSeverity() {
     goalMode: prefs.goal_mode,
     minSleepMinutes: prefs.min_sleep_minutes,
     schedule: { adherence: sched.adherence, baseMinutes: sched.adherenceBaseMinutes, displacedMinutes: sched.displacedMinutes },
+    screenings: screenings.rows,
   });
 }

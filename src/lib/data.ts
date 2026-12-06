@@ -8,7 +8,7 @@ import { todayIn, type ISODate } from "./dates";
 import { resolveSettings } from "./types";
 import type {
   Activity, ActivityCategory, AiAnalysis, BaselineItem, ControlAssessment, DailyCheckin, DailyScheduleSummary, DependencyAssessment, EmotionalAssessment,
-  FunctionalImpact, Goal, IdentityAssessment, IntrusiveThought, Profile, RecurringRule, Reminder, Session, SeverityAssessment, Template, TemplateKind,
+  FunctionalImpact, Goal, IdentityAssessment, IntrusiveThought, Profile, RecurringRule, Reminder, Screening, Session, SeverityAssessment, Template, TemplateKind,
   UrgeEvent, UserPreferences, WeeklyScheduleSummary,
 } from "./types";
 import { CATEGORY_GROUP_COLOR, CATEGORY_GROUPS, DEFAULT_CATEGORIES, DEFAULT_WEEKLY_TARGETS } from "./domain";
@@ -228,6 +228,20 @@ export async function getTemplates(kind?: TemplateKind): Promise<Template[]> {
   return check(await q.order("kind").order("sort_order").order("name"), "templates") as Template[];
 }
 
+/**
+ * Screening results and professional assessments. Returns available=false when the
+ * screening migration has not been applied yet, so pages can explain instead of failing.
+ */
+export async function getScreenings(): Promise<{ rows: Screening[]; available: boolean }> {
+  const { supabase } = await getUser();
+  const res = await supabase.from("st_screenings").select("*").order("completed_on", { ascending: false }).order("created_at", { ascending: false });
+  if (res.error) {
+    if (/st_screenings|schema cache|does not exist/i.test(res.error.message)) return { rows: [], available: false };
+    throw new DataError(`Could not load screening results: ${res.error.message}`);
+  }
+  return { rows: (res.data ?? []) as Screening[], available: true };
+}
+
 /** Everything, for the full data export and reports. */
 export async function getAllData() {
   const [sessions, checkins, urges, thoughts, emotional, identity, dependency, control, functional, severity, goals, reminders, baseline,
@@ -237,8 +251,9 @@ export async function getAllData() {
       getControlAssessments(), getFunctional(), getSeverity(), getGoals(), getReminders(), getBaseline(),
       getPreferences(), getCategories(), getRules(), getActivities(), getDailySummaries(), getWeeklySummaries(), getTemplates(),
     ]);
+  const screenings = (await getScreenings()).rows;
   return {
     sessions, checkins, urges, thoughts, emotional, identity, dependency, control, functional, severity, goals, reminders, baseline,
-    preferences, categories, rules, activities, dailySummaries, weeklySummaries, templates,
+    preferences, categories, rules, activities, dailySummaries, weeklySummaries, templates, screenings,
   };
 }

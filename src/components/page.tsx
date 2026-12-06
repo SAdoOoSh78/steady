@@ -7,12 +7,13 @@ import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { RANGE_KEYS, RANGE_LABELS, type RangeKey } from "@/lib/dates";
 
-export function PageHeader({ title, description, actions }: { title: string; description?: React.ReactNode; actions?: React.ReactNode }) {
+export function PageHeader({ title, description, actions, eyebrow }: { title: string; description?: React.ReactNode; actions?: React.ReactNode; eyebrow?: string }) {
   return (
     <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-        {description && <p className="max-w-2xl text-sm text-muted-foreground">{description}</p>}
+      <div className="space-y-1.5">
+        {eyebrow && <div className="text-xs font-semibold tracking-wide text-primary uppercase">{eyebrow}</div>}
+        <h1 className="text-[1.65rem] leading-tight font-semibold tracking-tight text-balance">{title}</h1>
+        {description && <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground text-pretty">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
     </div>
@@ -41,7 +42,7 @@ export function Section({ title, description, actions, children, className }: { 
     <Card className={className}>
       <CardHeader className="flex flex-row items-start justify-between gap-3">
         <div className="space-y-1">
-          <CardTitle className="text-base">{title}</CardTitle>
+          <CardTitle className="text-[0.95rem] font-semibold tracking-tight">{title}</CardTitle>
           {description && <CardDescription>{description}</CardDescription>}
         </div>
         {actions}
@@ -68,9 +69,9 @@ export function StatCard({ label, value, sub, className, href, how }: { label: s
     </>
   );
   return href ? (
-    <Link href={href} className={cn("block rounded-xl border bg-card p-4 transition-colors hover:border-primary/40 hover:bg-muted/30", className)}>{body}</Link>
+    <Link href={href} className={cn("block rounded-xl border bg-card p-4 shadow-card transition-colors hover:border-primary/40 hover:bg-accent/40", className)}>{body}</Link>
   ) : (
-    <div className={cn("rounded-xl border bg-card p-4", className)}>{body}</div>
+    <div className={cn("rounded-xl border bg-card p-4 shadow-card", className)}>{body}</div>
   );
 }
 
@@ -120,7 +121,7 @@ export function RangeTabs({ current, basePath, extra }: { current: RangeKey; bas
           aria-selected={k === current}
           href={{ pathname: basePath, query: { ...extra, range: k } }}
           scroll={false}
-          className={cn("rounded-md px-2.5 py-1 text-xs text-muted-foreground hover:text-foreground", k === current && "bg-muted font-medium text-foreground")}
+          className={cn("rounded-md px-2.5 py-1 text-xs text-muted-foreground hover:text-foreground", k === current && "bg-primary/10 font-medium text-primary")}
         >
           {RANGE_LABELS[k]}
         </Link>
@@ -162,3 +163,4 @@ export function fmt(v: number | null | undefined, digits = 1, suffix = ""): stri
 
 export const NOT_CLINICAL =
   "Personal self-monitoring indicator. It is not a clinical measure and does not diagnose any condition.";
+

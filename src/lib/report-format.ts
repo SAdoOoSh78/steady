@@ -48,7 +48,8 @@ export function reportRows(r: Report): ReportRow[] {
     { section: "12. Sleep", measure: "Sleep quality", value: n(c.avgSleepQuality, 1, "/10"), previous: n(p.avgSleepQuality, 1, "/10") },
     { section: "12. Sleep", measure: "Days consumption delayed bedtime", value: String(c.delayedBedtimes), previous: String(p.delayedBedtimes) },
     ...(c.sleepNightsMeetingMinimum != null ? [{ section: "12. Sleep", measure: "Nights meeting minimum sleep", value: String(c.sleepNightsMeetingMinimum), previous: String(p.sleepNightsMeetingMinimum ?? "") }] : []),
-    { section: "13. Estimated profile", measure: "Latest saved estimate in period", value: c.estimatedCategory ? `${c.estimatedCategory} (${c.estimatedConfidence ?? "unknown"} confidence), ${formatDate(c.monitoringLevelDate!)}` : "none saved in period", previous: p.estimatedCategory ?? "none" },
+    { section: "13. Estimated profile", measure: "Personal monitoring estimate (latest saved in period)", value: c.estimatedCategory ? `${c.estimatedCategory} (${c.estimatedConfidence ?? "unknown"} confidence), ${formatDate(c.monitoringLevelDate!)}` : "none saved in period", previous: p.estimatedCategory ?? "none" },
+    ...(c.screening?.length ? c.screening : ["none completed"]).map((v) => ({ section: "13. Estimated profile", measure: "Validated screening (not a diagnosis)", value: v })),
     ...(c.routine ? [
       { section: "14. Schedule", measure: "Planned / completed time", value: `${h(c.routine.plannedMinutes)} / ${h(c.routine.completedMinutes)}`, previous: p.routine ? `${h(p.routine.plannedMinutes)} / ${h(p.routine.completedMinutes)}` : "no data" },
       { section: "14. Schedule", measure: "Schedule adherence", value: c.routine.adherence == null ? "no recorded outcomes" : `${c.routine.adherence}%`, previous: p.routine?.adherence == null ? "no data" : `${p.routine.adherence}%` },

@@ -35,12 +35,12 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   {
     label: "Assess",
     items: [
+      { href: "/assessment", label: "Assessment & screening", icon: Gauge },
       { href: "/attachment", label: "Emotional attachment", icon: HeartHandshake },
       { href: "/identity", label: "Identity attachment", icon: Fingerprint },
       { href: "/dependency", label: "Dependency", icon: Link2 },
       { href: "/control", label: "Loss of control", icon: ShieldAlert },
       { href: "/impact", label: "Functional impact", icon: BriefcaseBusiness },
-      { href: "/assessment", label: "Estimated assessment", icon: Gauge },
     ],
   },
   {
@@ -86,8 +86,8 @@ function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
               onClick={onNavigate}
               aria-current={isActive(path, href) ? "page" : undefined}
               className={cn(
-                "flex items-center gap-3 rounded-lg px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
-                isActive(path, href) && "bg-muted font-medium text-foreground",
+                "flex items-center gap-3 rounded-lg px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-sidebar-accent/60 hover:text-foreground",
+                isActive(path, href) && "bg-sidebar-accent font-medium text-sidebar-accent-foreground [&>svg]:text-primary",
               )}
             >
               <Icon className="size-4 shrink-0" aria-hidden />
@@ -122,7 +122,7 @@ export function AppShell({ children, tz, infoPanel }: { children: React.ReactNod
   return (
     <div className={cn("min-h-dvh lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]", panel && "2xl:grid-cols-[15rem_minmax(0,1fr)_19rem]")}>
       {/* Desktop sidebar */}
-      <aside className="sticky top-0 hidden h-dvh flex-col gap-4 border-r bg-card/60 px-3 py-5 lg:flex">
+      <aside className="sticky top-0 hidden h-dvh flex-col gap-4 border-r bg-sidebar px-3 py-5 lg:flex">
         <Brand />
         <QuickAdd variant="sidebar" tz={tz} />
         <div className="-mx-1 flex-1 overflow-y-auto px-1">

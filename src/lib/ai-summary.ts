@@ -8,6 +8,7 @@ import { compareSessionTypes } from "./analytics/comparison";
 import { summariseRoutine } from "./planner/summary";
 import { routineAnalytics } from "./analytics/routine";
 import { categoryOf, CATEGORY_NAME } from "./analytics/severity";
+import { instrumentLabel } from "./instruments";
 import { GOAL_MODE_LABEL } from "./domain";
 import { computeControl } from "./analytics/control";
 import { evaluateGoals } from "./analytics/goals";
@@ -92,7 +93,13 @@ export function buildAiSummary(d: AllData, start: ISODate, end: ISODate, tz: str
     latest_estimated_assessment: latestEstimate ? {
       date: latestEstimate.assessment_date, category: categoryOf(latestEstimate) ? CATEGORY_NAME[categoryOf(latestEstimate)!] : null, overall_0_100: Number(latestEstimate.overall_score),
       confidence: latestEstimate.confidence, formula: latestEstimate.formula_version, dimensions_0_100: latestEstimate.dimension_scores,
+      kind: "personal monitoring estimate (not validated, not a diagnosis)",
     } : null,
+    validated_screening: (d.screenings ?? []).filter((x) => x.kind !== "professional" && x.total != null).slice(0, 6).map((x) => ({
+      instrument: instrumentLabel(x.instrument), date: x.completed_on, total: Number(x.total), cutoff: x.cutoff == null ? null : Number(x.cutoff),
+      at_or_above_cutoff: x.positive, subscales: x.subscales, kind: "validated screening result (not a diagnosis)",
+    })),
+    professional_assessment_recorded: (d.screenings ?? []).some((x) => x.kind === "professional"),
     weekly: weekly(sessions, checkins, start, end),
     by_weekday: byWeekday,
     urge_triggers: triggers,

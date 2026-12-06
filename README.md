@@ -45,8 +45,9 @@ GitHub Pages only serves static files, so:
 2. **Create the database.** In the Supabase dashboard, open SQL Editor and run, in order:
    - `supabase/migrations/20261205000100_init.sql`
    - `supabase/migrations/20261206000100_planner_and_assessment_v2.sql`
+   - `supabase/migrations/20261207000100_screening_and_assessment_v3.sql` (validated screening and professional assessments)
 
-   If the Supabase project is linked, `supabase db push` does the same. All tables are prefixed `st_`, so they can share a Supabase project with other apps. The second migration only adds columns and tables, so existing data is kept.
+   If the Supabase project is linked, `supabase db push` does the same. All tables are prefixed `st_`, so they can share a Supabase project with other apps. The later migrations only add columns and tables, so existing data is kept.
 
 3. **Set environment variables.** Copy `.env.example` to `.env.local` and fill in `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (Supabase: Settings > API). The publishable key is public; Row Level Security protects the data.
 
@@ -105,7 +106,7 @@ src/components/planner  the interactive calendar, activity editor and summaries
 src/lib/data.ts         data access (Supabase, as the signed-in user)
 src/lib/downloads.ts    JSON / CSV / PDF exports built in the browser
 src/lib/validation.ts   Zod schemas
-supabase/migrations     database schema (two migrations, apply both in order), RLS policies,
+supabase/migrations     database schema (three migrations, apply in order), RLS policies,
                         data-management functions
 supabase/functions      steady-ai Edge Function (AI analysis)
 .github/workflows       GitHub Pages deployment

@@ -302,6 +302,10 @@ export interface AssessmentReport {
   missing: string[];
   nextSteps: string[];
   overallTrend: string | null;
+  /** v3: domain profile and a one-sentence description of its shape. */
+  profile?: { statement: string; domains: { key: string; label: string; score: number | null; category: SeverityCategory | null }[] };
+  /** v3: comparison with validated screening results (never an input to the estimate). */
+  screening?: string[];
 }
 
 export type GoalType =
@@ -501,4 +505,25 @@ export interface Template {
   payload: Record<string, unknown>;
   sort_order: number;
   created_at: string;
+}
+
+/** A recognised screening result or a professional assessment (kept apart from the app's own estimate). */
+export interface Screening {
+  id: string;
+  kind: "validated" | "external" | "professional";
+  instrument: string;
+  instrument_version: string;
+  completed_on: string;
+  answers: Record<string, number>;
+  total: number | null;
+  subscales: Record<string, number | null>;
+  cutoff: number | null;
+  positive: boolean | null;
+  interpretation: string;
+  professional_role: string | null;
+  outcome: "diagnosis_given" | "no_diagnosis" | "ongoing" | "other" | null;
+  diagnosis: string | null;
+  notes: string;
+  created_at: string;
+  updated_at: string;
 }

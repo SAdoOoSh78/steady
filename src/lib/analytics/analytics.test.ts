@@ -5,7 +5,8 @@ import { compareGroups, mean, tTestPValue } from "./stats";
 import { scoreDependency, scoreEmotional, scoreFunctional, scoreIdentity, impactCategory } from "./questionnaire-scoring";
 import { computeControl } from "./control";
 import { evaluateGoal, sessionViolatesSleepTime } from "./goals";
-import { computeSeverity, directionOf, levelForScore, overallTrend } from "./severity";
+import { compareWithScreening, computeSeverity, directionOf, levelForScore, overallTrend, profileStatement } from "./severity";
+import { BPS, CSBD19, scoreExternal, scoreInstrument } from "../instruments";
 import { describeRule, occurrenceDates, occurrenceTimes } from "../planner/recurrence";
 import { findConflicts, sleepLeftAfter } from "../planner/conflicts";
 import { summariseRoutine } from "../planner/summary";
@@ -202,16 +203,37 @@ describe("severity", () => {
     expect(r.sufficiency.ok).toBe(true);
     expect(r.level).toBe(r.computedLevel);
     expect(r.reason).toMatch(/First estimate/);
-    expect(r.dimensions).toHaveLength(14);
-    expect(r.formulaVersion).toBe("severity-v2");
+    expect(r.dimensions).toHaveLength(13);
+    expect(r.formulaVersion).toBe("severity-v3");
+    expect(r.domains).toHaveLength(4);
+    expect(r.report.profile?.statement).toBeTruthy();
     expect(r.report.summary).toMatch(/do not establish a medical diagnosis/);
   });
 
-  it("never scores gooning continuation without gooning sessions", () => {
+  it("only adds gooning measures to difficulty disengaging when there were gooning sessions", () => {
     const r = computeSeverity(base);
-    const g = r.dimensions.find((d) => d.key === "gooning_continuation")!;
-    expect(g.score).toBeNull();
-    expect(g.missing).toMatch(/not treated as zero/);
+    const g = r.dimensions.find((d) => d.key === "difficulty_stopping")!;
+    expect(g.inputs.some((i) => /gooning/i.test(i.label))).toBe(false);
+  });
+
+  it("gives every dimension its own classification, confidence and explanation", () => {
+    const r = computeSeverity(base);
+    const pre = r.dimensions.find((d) => d.key === "sexual_preoccupation")!;
+    expect(pre.category).toBe("high");
+    expect(pre.explanation).toMatch(/check-ins/);
+    expect(pre.confidence?.level).not.toBe("none");
+    const att = r.dimensions.find((d) => d.key === "control_attempts")!;
+    // No snapshots, no goals: those inputs are missing, not zero.
+    expect(att.inputs.filter((i) => i.value == null).length).toBeGreaterThan(0);
+    expect(Array.isArray(att.missing) && att.missing.length).toBeTruthy();
+  });
+
+  it("marks dimensions without data as not estimated with no confidence", () => {
+    const r = computeSeverity({ ...base, emotional: [] });
+    const e = r.dimensions.find((d) => d.key === "emotional_attachment")!;
+    expect(e.score).toBeNull();
+    expect(e.confidence?.level).toBe("none");
+    expect(e.explanation).toMatch(/Not estimated/);
   });
 
   it("does not treat lower consumption alone as overall improvement", () => {
@@ -240,6 +262,26 @@ describe("severity", () => {
     const r = computeSeverity({ ...base, previous: prev });
     expect(r.level).toBe(1);
     expect(r.reason).toMatch(/last change was 3 days ago/);
+  });
+
+  it("describes the shape of the profile without diagnosing", () => {
+    expect(profileStatement([
+      { key: "use", label: "Use", score: 30, category: "mild", dimensions: 3 },
+      { key: "control", label: "Control", score: 20, category: "mild", dimensions: 4 },
+      { key: "attachment", label: "Attachment", score: 75, category: "high", dimensions: 5 },
+      { key: "impact", label: "Impact", score: 10, category: "minimal", dimensions: 1 },
+    ])).toMatch(/not a sign of a disorder/);
+  });
+
+  it("compares the estimate with validated screening without mixing them", () => {
+    const r = computeSeverity(base);
+    const scr = { id: "s", kind: "validated" as const, instrument: "bps", instrument_version: "", completed_on: today, answers: {}, total: 2, subscales: {}, cutoff: 4,
+      positive: false, interpretation: "", professional_role: null, outcome: null, diagnosis: null, notes: "", created_at: today, updated_at: today };
+    const cmp = compareWithScreening({ ...r.scores, loss_of_control: 80 }, [scr], today);
+    expect(cmp[0].agreement).toBe("differs");
+    expect(cmp[0].text).toMatch(/does not rule problems out/);
+    const withScreen = computeSeverity({ ...base, screenings: [scr] });
+    expect(withScreen.overallScore).toBe(r.overallScore);
   });
 
   it("maps scores onto bands", () => {
@@ -353,5 +395,51 @@ describe("planned versus actual", () => {
     const s = summariseRoutine(input([study], [session({ session_date: "2026-12-07", start_time: "20:00:00", end_time: "22:00:00", duration_minutes: 120 })]), "2026-12-07", "2026-12-07");
     expect(s.displacedMinutes).toBe(60);
     expect(s.consumption.unplannedSessions).toBe(1);
+  });
+});
+
+
+describe("validated screening instruments", () => {
+  it("scores the BPS with the published rule (sum 0-10, cut-off 4)", () => {
+    const a = { bps1: 1, bps2: 1, bps3: 1, bps4: 1, bps5: 0 };
+    const r = scoreInstrument(BPS, a);
+    expect(r.total).toBe(4);
+    expect(r.positive).toBe(true);
+    expect(scoreInstrument(BPS, { ...a, bps4: 0 }).positive).toBe(false);
+  });
+
+  it("does not prorate incomplete questionnaires", () => {
+    const r = scoreInstrument(BPS, { bps1: 2, bps2: 2 });
+    expect(r.complete).toBe(false);
+    expect(r.total).toBeNull();
+    expect(r.positive).toBeNull();
+  });
+
+  it("rejects values outside the response scale", () => {
+    const r = scoreInstrument(BPS, { bps1: 3, bps2: 0, bps3: 0, bps4: 0, bps5: 0 });
+    expect(r.complete).toBe(false);
+  });
+
+  it("scores the CSBD-19 total (19-76, cut-off 50) and its five factors", () => {
+    expect(CSBD19.items).toHaveLength(19);
+    const all = (v: number) => Object.fromEntries(CSBD19.items.map((i) => [i.id, v]));
+    expect(scoreInstrument(CSBD19, all(1)).total).toBe(19);
+    expect(scoreInstrument(CSBD19, all(4)).total).toBe(76);
+    const mid = scoreInstrument(CSBD19, { ...all(3), c1: 1, c2: 1, c3: 1, s1: 1 });
+    expect(mid.total).toBe(49);
+    expect(mid.positive).toBe(false);
+    expect(scoreInstrument(CSBD19, { ...all(3), c1: 1, c2: 1, c3: 1, s1: 2 }).total).toBe(50);
+    expect(scoreInstrument(CSBD19, { ...all(3), c1: 1, c2: 1, c3: 1, s1: 2 }).positive).toBe(true);
+    const f = scoreInstrument(CSBD19, all(2)).factors;
+    expect(f.map((x) => x.key)).toEqual(["control", "salience", "relapse", "dissatisfaction", "negative_consequences"]);
+    expect(f.find((x) => x.key === "negative_consequences")?.sum).toBe(14);
+    expect(scoreInstrument(CSBD19, all(0)).complete).toBe(false);
+  });
+
+  it("checks external totals against the instrument range", () => {
+    expect(scoreExternal("ppcs18", 80, null).positive).toBe(true);
+    expect(scoreExternal("ppcs18", 75, null).positive).toBe(false);
+    expect(scoreExternal("ppcs18", 10, null).problem).toMatch(/18 to 126/);
+    expect(scoreExternal("other", 12, null).positive).toBeNull();
   });
 });

@@ -403,3 +403,32 @@ export const templateSchema = z.object({
   sort_order: z.number().int().min(0).max(10000),
 });
 export type TemplateInput = z.infer<typeof templateSchema>;
+
+// ---- Screening instruments and professional assessments ------------------
+export const validatedScreeningSchema = z.object({
+  instrument: z.enum(["bps", "csbd19"]),
+  completed_on: isoDate,
+  answers: z.record(z.string().max(10), z.number().int().min(0).max(4)),
+  notes: z.string().trim().max(4000).default(""),
+});
+export type ValidatedScreeningInput = z.input<typeof validatedScreeningSchema>;
+
+export const externalScreeningSchema = z.object({
+  instrument: z.enum(["ppcs18", "other"]),
+  name: z.string().trim().max(80).default(""),
+  completed_on: isoDate,
+  total: z.number().min(0).max(1000),
+  cutoff: z.number().min(0).max(1000).nullable().default(null),
+  source: z.string().trim().max(300).default(""),
+  notes: z.string().trim().max(4000).default(""),
+}).refine((v) => v.instrument !== "other" || v.name.length > 0, { message: "Enter the instrument's name", path: ["name"] });
+export type ExternalScreeningInput = z.input<typeof externalScreeningSchema>;
+
+export const professionalSchema = z.object({
+  completed_on: isoDate,
+  professional_role: z.string().trim().min(1, "Choose who assessed you").max(80),
+  outcome: z.enum(["diagnosis_given", "no_diagnosis", "ongoing", "other"]),
+  diagnosis: z.string().trim().max(200).default(""),
+  notes: z.string().trim().max(4000).default(""),
+});
+export type ProfessionalInput = z.input<typeof professionalSchema>;
